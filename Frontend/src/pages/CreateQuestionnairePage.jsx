@@ -4,7 +4,9 @@ import FormSection from '../components/form/FormSection';
 import TextArea from '../components/form/TextArea';
 import TextField from '../components/form/TextField';
 import PageShell from '../components/layout/PageShell';
+import ShareLink from '../components/ShareLink';
 import { useLanguage } from '../i18n/LanguageContext';
+import { buildFormUrl, encodeQuestionnaire } from '../utils/formLink';
 import { DESCRIPTION_MAX, TITLE_MAX, hasErrors, validateQuestionnaire } from '../utils/validation';
 import QuestionEditor from './questionnaire/QuestionEditor';
 
@@ -87,10 +89,12 @@ export default function CreateQuestionnairePage({ onNavigate }) {
     return (
       <PageShell title={t('questionnaire.pageTitle')} activePage="questionnaire" onNavigate={onNavigate}>
         <div className="success">
+          <div className="success__badge" aria-hidden="true">✓</div>
           <h2 className="success__title">{t('questionnaire.successTitle')}</h2>
           <p className="success__body">
             {t('questionnaire.successBody', { title: saved.title, count: saved.questions.length })}
           </p>
+          <ShareLink url={buildFormUrl(encodeQuestionnaire(saved))} />
           <Button onClick={reset}>{t('common.createAnother')}</Button>
         </div>
       </PageShell>
@@ -111,7 +115,7 @@ export default function CreateQuestionnairePage({ onNavigate }) {
       <form onSubmit={handleSubmit} noValidate>
         {hasErrors(errors) && <div className="form-alert" role="alert">{t('validation.formHasErrors')}</div>}
 
-        <FormSection title={t('questionnaire.basicSection')}>
+        <FormSection title={t('questionnaire.basicSection')} icon="document">
           <TextField
             ref={errors.title ? firstInvalidRef : undefined}
             label={t('questionnaire.title')}
@@ -132,7 +136,7 @@ export default function CreateQuestionnairePage({ onNavigate }) {
           />
         </FormSection>
 
-        <FormSection title={t('questionnaire.questionsSection')} description={t('questionnaire.questionsHint')}>
+        <FormSection title={t('questionnaire.questionsSection')} description={t('questionnaire.questionsHint')} icon="list">
           {values.questions.map((question, index) => (
             <QuestionEditor
               key={question.id}

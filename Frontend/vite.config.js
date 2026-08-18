@@ -14,6 +14,7 @@ export default defineConfig({
         main: resolve(root, 'index.html'),
         questionnaire: resolve(root, 'questionnaire.html'),
         prizeDraw: resolve(root, 'prize-draw.html'),
+        form: resolve(root, 'form.html'),
       },
     },
   },

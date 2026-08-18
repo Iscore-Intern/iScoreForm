@@ -6,7 +6,9 @@ import Select from '../components/form/Select';
 import TextArea from '../components/form/TextArea';
 import TextField from '../components/form/TextField';
 import PageShell from '../components/layout/PageShell';
+import ShareLink from '../components/ShareLink';
 import { useLanguage } from '../i18n/LanguageContext';
+import { buildFormUrl, encodePrizeDraw } from '../utils/formLink';
 import { DESCRIPTION_MAX, TITLE_MAX, hasErrors, validatePrizeDraw } from '../utils/validation';
 
 const emptyForm = () => ({
@@ -70,6 +72,7 @@ export default function CreatePrizeDrawPage({ onNavigate }) {
     return (
       <PageShell title={t('prizeDraw.pageTitle')} activePage="prizeDraw" onNavigate={onNavigate}>
         <div className="success">
+          <div className="success__badge" aria-hidden="true">✓</div>
           <h2 className="success__title">{t('prizeDraw.successTitle')}</h2>
           <p className="success__body">
             {t('prizeDraw.successBody', {
@@ -78,6 +81,7 @@ export default function CreatePrizeDrawPage({ onNavigate }) {
               end: saved.endDate,
             })}
           </p>
+          <ShareLink url={buildFormUrl(encodePrizeDraw(saved))} />
           <Button onClick={reset}>{t('common.createAnother')}</Button>
         </div>
       </PageShell>
@@ -104,7 +108,7 @@ export default function CreatePrizeDrawPage({ onNavigate }) {
       <form onSubmit={handleSubmit} noValidate>
         {hasErrors(errors) && <div className="form-alert" role="alert">{t('validation.formHasErrors')}</div>}
 
-        <FormSection title={t('prizeDraw.basicSection')}>
+        <FormSection title={t('prizeDraw.basicSection')} icon="document">
           <TextField
             ref={firstErrorField === 'title' ? firstInvalidRef : undefined}
             label={t('prizeDraw.title')}
@@ -125,7 +129,7 @@ export default function CreatePrizeDrawPage({ onNavigate }) {
           />
         </FormSection>
 
-        <FormSection title={t('prizeDraw.prizeSection')}>
+        <FormSection title={t('prizeDraw.prizeSection')} icon="gift">
           <TextArea
             ref={firstErrorField === 'prizeDetails' ? firstInvalidRef : undefined}
             label={t('prizeDraw.prizeDetails')}
@@ -143,7 +147,7 @@ export default function CreatePrizeDrawPage({ onNavigate }) {
           />
         </FormSection>
 
-        <FormSection title={t('prizeDraw.scheduleSection')}>
+        <FormSection title={t('prizeDraw.scheduleSection')} icon="calendar">
           <DateField
             ref={firstErrorField === 'startDate' ? firstInvalidRef : undefined}
             label={t('prizeDraw.startDate')}

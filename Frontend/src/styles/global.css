@@ -11,12 +11,25 @@ body {
 }
 
 body {
-  background: var(--color-bg);
+  background: var(--color-surface);
   color: var(--color-text);
   font-family: var(--font-active);
   font-size: var(--font-size-base);
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
+}
+
+/* Soft brand wash: a teal bloom top-end, a purple one bottom-start.
+   Fixed and non-interactive so it sits behind the form without moving. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(55rem 32rem at 88% -8%, rgba(66, 193, 199, 0.16), transparent 62%),
+    radial-gradient(48rem 32rem at -8% 108%, rgba(80, 57, 150, 0.12), transparent 62%);
 }
 
 h1,
