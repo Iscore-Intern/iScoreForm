@@ -19,26 +19,15 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
+  /* Pinned LTR: the logo stays start-side and the language switcher end-side
+     in both languages, so neither jumps when the page direction flips. */
+  direction: ltr;
 }
 
-.brand {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.brand__mark {
-  width: 10px;
-  height: 26px;
-  border-radius: var(--radius-pill);
-  background: var(--color-secondary);
-}
-
-.brand__name {
-  font-size: var(--font-size-xl);
-  font-weight: 700;
-  color: var(--color-primary);
-  letter-spacing: -0.02em;
+.brand__logo {
+  display: block;
+  height: 30px;
+  width: auto;
 }
 
 .shell__main {
@@ -47,6 +36,43 @@
   max-width: var(--content-width);
   margin: 0 auto;
   padding: var(--space-6) var(--space-5) var(--space-8);
+}
+
+/* Segmented control above the page title. Same pill language as the EN/AR
+   switcher, scaled up since this is a primary in-page choice. */
+.page-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-1);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  padding: var(--space-1);
+  max-width: 420px;
+  margin-block-end: var(--space-5);
+  box-shadow: var(--shadow-card);
+}
+
+.page-toggle__option {
+  text-align: center;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  color: var(--color-text-muted);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background var(--transition), color var(--transition);
+}
+
+.page-toggle__option:hover:not(.page-toggle__option--active) {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.page-toggle__option--active {
+  background: var(--color-primary);
+  color: #fff;
 }
 
 .shell__page-title {

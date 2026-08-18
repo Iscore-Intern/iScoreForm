@@ -12,7 +12,7 @@ const newQuestion = () => ({ id: crypto.randomUUID(), text: '', type: 'short', o
 
 const emptyForm = () => ({ title: '', description: '', questions: [newQuestion()] });
 
-export default function CreateQuestionnairePage() {
+export default function CreateQuestionnairePage({ onNavigate }) {
   const { t } = useLanguage();
   const [values, setValues] = useState(emptyForm);
   const [errors, setErrors] = useState({});
@@ -85,7 +85,7 @@ export default function CreateQuestionnairePage() {
 
   if (saved) {
     return (
-      <PageShell title={t('questionnaire.pageTitle')}>
+      <PageShell title={t('questionnaire.pageTitle')} activePage="questionnaire" onNavigate={onNavigate}>
         <div className="success">
           <h2 className="success__title">{t('questionnaire.successTitle')}</h2>
           <p className="success__body">
@@ -102,7 +102,12 @@ export default function CreateQuestionnairePage() {
     : values.questions.find((question) => errors.questions?.[question.id]?.text)?.id;
 
   return (
-    <PageShell title={t('questionnaire.pageTitle')} subtitle={t('questionnaire.pageSubtitle')}>
+    <PageShell
+      title={t('questionnaire.pageTitle')}
+      subtitle={t('questionnaire.pageSubtitle')}
+      activePage="questionnaire"
+      onNavigate={onNavigate}
+    >
       <form onSubmit={handleSubmit} noValidate>
         {hasErrors(errors) && <div className="form-alert" role="alert">{t('validation.formHasErrors')}</div>}
 

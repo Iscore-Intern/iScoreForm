@@ -10,6 +10,9 @@ export const strings = {
       language: 'Language',
       english: 'English',
       arabic: 'العربية',
+      formType: 'Form type',
+      navQuestionnaire: 'Questionnaire',
+      navPrizeDraw: 'Prize Draw',
       charactersLeft: '{count} characters left',
     },
     questionnaire: {
@@ -92,6 +95,9 @@ export const strings = {
       language: 'اللغة',
       english: 'English',
       arabic: 'العربية',
+      formType: 'نوع النموذج',
+      navQuestionnaire: 'استبيان',
+      navPrizeDraw: 'سحب على جوائز',
       charactersLeft: 'المتبقي {count} حرف',
     },
     questionnaire: {

@@ -18,7 +18,7 @@ const emptyForm = () => ({
   endDate: '',
 });
 
-export default function CreatePrizeDrawPage() {
+export default function CreatePrizeDrawPage({ onNavigate }) {
   const { t } = useLanguage();
   const [values, setValues] = useState(emptyForm);
   const [errors, setErrors] = useState({});
@@ -68,7 +68,7 @@ export default function CreatePrizeDrawPage() {
 
   if (saved) {
     return (
-      <PageShell title={t('prizeDraw.pageTitle')}>
+      <PageShell title={t('prizeDraw.pageTitle')} activePage="prizeDraw" onNavigate={onNavigate}>
         <div className="success">
           <h2 className="success__title">{t('prizeDraw.successTitle')}</h2>
           <p className="success__body">
@@ -95,7 +95,12 @@ export default function CreatePrizeDrawPage() {
   );
 
   return (
-    <PageShell title={t('prizeDraw.pageTitle')} subtitle={t('prizeDraw.pageSubtitle')}>
+    <PageShell
+      title={t('prizeDraw.pageTitle')}
+      subtitle={t('prizeDraw.pageSubtitle')}
+      activePage="prizeDraw"
+      onNavigate={onNavigate}
+    >
       <form onSubmit={handleSubmit} noValidate>
         {hasErrors(errors) && <div className="form-alert" role="alert">{t('validation.formHasErrors')}</div>}
 
