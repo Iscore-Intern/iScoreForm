@@ -1,0 +1,101 @@
+.shell {
+  min-height: 100vh;
+  background: var(--color-surface);
+  display: flex;
+  flex-direction: column;
+}
+
+.shell__header {
+  background: var(--color-bg);
+  border-block-end: 1px solid var(--color-border);
+  box-shadow: var(--shadow-header);
+}
+
+.shell__header-inner {
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-5);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.brand__mark {
+  width: 10px;
+  height: 26px;
+  border-radius: var(--radius-pill);
+  background: var(--color-secondary);
+}
+
+.brand__name {
+  font-size: var(--font-size-xl);
+  font-weight: 700;
+  color: var(--color-primary);
+  letter-spacing: -0.02em;
+}
+
+.shell__main {
+  flex: 1;
+  width: 100%;
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-5) var(--space-8);
+}
+
+.shell__page-title {
+  font-size: var(--font-size-2xl);
+  color: var(--color-text);
+}
+
+.shell__page-subtitle {
+  color: var(--color-text-muted);
+  margin-block-start: var(--space-2);
+  margin-block-end: var(--space-6);
+}
+
+.lang-switch {
+  display: inline-flex;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  padding: 3px;
+  gap: 2px;
+}
+
+.lang-switch__option {
+  border: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  padding: var(--space-1) var(--space-4);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  transition: background var(--transition), color var(--transition);
+}
+
+.lang-switch__option:hover:not(.lang-switch__option--active) {
+  color: var(--color-text);
+}
+
+.lang-switch__option--active {
+  background: var(--color-primary);
+  color: #fff;
+}
+
+@media (max-width: 600px) {
+  .shell__main {
+    padding: var(--space-5) var(--space-4) var(--space-6);
+  }
+
+  .shell__header-inner {
+    padding: var(--space-3) var(--space-4);
+  }
+}

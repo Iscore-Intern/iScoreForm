@@ -1,0 +1,24 @@
+/* Dev-only preview navigation. Not part of the embeddable page builds. */
+.demo-nav {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: center;
+  padding: var(--space-2);
+  background: var(--color-text);
+}
+
+.demo-nav button {
+  background: transparent;
+  border: 1px solid transparent;
+  color: #fff;
+  opacity: 0.6;
+  padding: var(--space-1) var(--space-4);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  font-size: var(--font-size-sm);
+}
+
+.demo-nav button.demo-nav__link--active {
+  opacity: 1;
+  border-color: var(--color-secondary);
+}

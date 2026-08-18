@@ -1,0 +1,54 @@
+:root {
+  --color-primary: #503996;
+  --color-primary-hover: #43307d;
+  --color-primary-active: #372766;
+  --color-primary-soft: #f1eefa;
+  --color-secondary: #42c1c7;
+  --color-secondary-hover: #35a4a9;
+  --color-secondary-soft: #e8f8f9;
+
+  --color-bg: #ffffff;
+  --color-surface: #f8f7fc;
+  --color-border: #e2e0ea;
+  --color-border-strong: #c8c4d6;
+  --color-text: #1f1b2e;
+  --color-text-muted: #6b6478;
+  --color-error: #c0392b;
+  --color-error-soft: #fdf0ee;
+  --color-success: #1e8e6f;
+  --color-success-soft: #eaf7f3;
+
+  --font-latin: 'Roboto', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-arabic: 'Almarai', 'Roboto', system-ui, sans-serif;
+  --font-active: var(--font-latin);
+
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.875rem;
+  --font-size-base: 1rem;
+  --font-size-lg: 1.125rem;
+  --font-size-xl: 1.5rem;
+  --font-size-2xl: 1.875rem;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-8: 48px;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  --shadow-card: 0 1px 3px rgba(31, 27, 46, 0.08), 0 1px 2px rgba(31, 27, 46, 0.04);
+  --shadow-header: 0 1px 2px rgba(31, 27, 46, 0.06);
+
+  --content-width: 760px;
+  --transition: 150ms ease;
+}
+
+:root[data-locale='ar'] {
+  --font-active: var(--font-arabic);
+}

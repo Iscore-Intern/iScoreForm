@@ -1,0 +1,123 @@
+import Button from '../../components/form/Button';
+import FieldError from '../../components/form/FieldError';
+import Select from '../../components/form/Select';
+import TextField from '../../components/form/TextField';
+import { useLanguage } from '../../i18n/LanguageContext';
+
+export default function QuestionEditor({
+  question,
+  index,
+  errors = {},
+  canRemove,
+  onChange,
+  onRemove,
+  firstInvalidRef,
+}) {
+  const { t } = useLanguage();
+
+  const typeOptions = [
+    { value: 'short', label: t('questionnaire.types.short') },
+    { value: 'long', label: t('questionnaire.types.long') },
+    { value: 'multipleChoice', label: t('questionnaire.types.multipleChoice') },
+    { value: 'rating', label: t('questionnaire.types.rating') },
+  ];
+
+  const updateOption = (optionId, value) => {
+    onChange({
+      ...question,
+      options: question.options.map((option) =>
+        option.id === optionId ? { ...option, value } : option,
+      ),
+    });
+  };
+
+  const addOption = () => {
+    onChange({
+      ...question,
+      options: [...question.options, { id: crypto.randomUUID(), value: '' }],
+    });
+  };
+
+  const removeOption = (optionId) => {
+    onChange({
+      ...question,
+      options: question.options.filter((option) => option.id !== optionId),
+    });
+  };
+
+  const handleTypeChange = (type) => {
+    const needsOptions = type === 'multipleChoice';
+    onChange({
+      ...question,
+      type,
+      options:
+        needsOptions && question.options.length === 0
+          ? [
+              { id: crypto.randomUUID(), value: '' },
+              { id: crypto.randomUUID(), value: '' },
+            ]
+          : question.options,
+    });
+  };
+
+  return (
+    <div className="question-card">
+      <div className="question-card__header">
+        <span className="question-card__number">
+          {t('questionnaire.question', { number: index + 1 })}
+        </span>
+        {canRemove && (
+          <Button variant="danger-ghost" onClick={onRemove}>
+            {t('questionnaire.removeQuestion')}
+          </Button>
+        )}
+      </div>
+
+      <TextField
+        ref={errors.text ? firstInvalidRef : undefined}
+        label={t('questionnaire.questionText')}
+        placeholder={t('questionnaire.questionTextPlaceholder')}
+        value={question.text}
+        error={errors.text}
+        onChange={(event) => onChange({ ...question, text: event.target.value })}
+      />
+
+      <Select
+        label={t('questionnaire.questionType')}
+        options={typeOptions}
+        value={question.type}
+        onChange={(event) => handleTypeChange(event.target.value)}
+      />
+
+      {question.type === 'multipleChoice' && (
+        <div className="options">
+          <span className="options__label">{t('questionnaire.options')}</span>
+          {question.options.map((option, optionIndex) => (
+            <div className="options__row" key={option.id}>
+              <TextField
+                label={<span className="visually-hidden">{t('questionnaire.option', { number: optionIndex + 1 })}</span>}
+                placeholder={t('questionnaire.optionPlaceholder')}
+                value={option.value}
+                error={errors.options?.[option.id]}
+                onChange={(event) => updateOption(option.id, event.target.value)}
+              />
+              {question.options.length > 2 && (
+                <Button
+                  variant="danger-ghost"
+                  onClick={() => removeOption(option.id)}
+                  aria-label={t('questionnaire.removeOption')}
+                >
+                  ×
+                </Button>
+              )}
+            </div>
+          ))}
+          <FieldError message={errors.optionsList} />
+          <Button variant="ghost" onClick={addOption}>
+            {t('questionnaire.addOption')}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
