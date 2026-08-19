@@ -17,6 +17,8 @@ import questionnaireRoutes from './modules/questionnaire/questionnaire.routes.js
 import questionnaireResponseRoutes from './modules/questionnaire-response/questionnaire-response.routes.js';
 import prizeDrawRoutes from './modules/prize-draw/prize-draw.routes.js';
 import prizeDrawEntryRoutes from './modules/prize-draw-entry/prize-draw-entry.routes.js';
+import formsRoutes from './modules/forms/forms.routes.js';
+import surveyRoutes from './modules/survey/survey.routes.js';
 
 import path from 'path';
 
@@ -94,6 +96,8 @@ app.use('/api/questionnaires', questionnaireRoutes);
 app.use('/api/questionnaires/:id/responses', questionnaireResponseRoutes);
 app.use('/api/prize-draws', prizeDrawRoutes);
 app.use('/api/prize-draws/:id/entries', prizeDrawEntryRoutes);
+app.use('/api/forms', formsRoutes);
+app.use('/api/forms', surveyRoutes);
 
 // ── 404 handler ───────────────────────────────────────────────────────────────
 app.use((_req, res) => {

@@ -30,11 +30,11 @@ export function sendSuccess(res, data = null, message = 'Success', statusCode = 
 export function sendPaginated(res, items, total, page, limit, message = 'Success') {
   res.status(200).json({
     success: true,
-    data: items,
-    pagination: {
+    data: {
+      items,
+      total,
       page,
       limit,
-      total,
       totalPages: Math.ceil(total / limit),
     },
     message,

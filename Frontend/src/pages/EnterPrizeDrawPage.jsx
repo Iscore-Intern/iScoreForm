@@ -80,7 +80,7 @@ export default function EnterPrizeDrawPage({ id }) {
 
   // The draw only accepts entries inside its own window.
   const now = today();
-  if (now < form.startDate.slice(0,10) || now > form.endDate.slice(0,10)) {
+  if (now < form.startDate.slice(0,10) || now >= form.endDate.slice(0,10)) {
     const before = now < form.startDate.slice(0,10);
     return (
       <PageShell title={form.title}>

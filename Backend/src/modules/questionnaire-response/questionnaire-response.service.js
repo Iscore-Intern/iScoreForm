@@ -8,6 +8,7 @@ import path from 'path';
 import ApiError from '../../utils/ApiError.js';
 import * as questionnaireRepo from '../questionnaire/questionnaire.repository.js';
 import * as responseRepo from './questionnaire-response.repository.js';
+import { ZipArchive } from 'archiver';
 
 /**
  * Submits a response to a questionnaire.
@@ -25,6 +26,16 @@ export async function submitResponse(questionnaireId, data, files = []) {
 
   if (questionnaire.status !== 'published') {
     throw ApiError.badRequest('This questionnaire is no longer accepting responses');
+  }
+
+  if (questionnaire.endDate) {
+    const now = new Date();
+    const startOfEndDate = new Date(questionnaire.endDate);
+    startOfEndDate.setHours(0, 0, 0, 0);
+    
+    if (now >= startOfEndDate) {
+      throw ApiError.badRequest('This questionnaire has ended and is no longer accepting responses.');
+    }
   }
 
   const responses = [];
@@ -52,9 +63,11 @@ export async function submitResponse(questionnaireId, data, files = []) {
     if (question.type === 'file') {
       const file = files.find(f => f.fieldname === `file_${question._id}`);
       if (file) {
-        // Rename file according to convention: {employeeId}_{questionId}_{timestamp}.pdf
+        // Rename file to exactly the employee ID. 
         const ext = path.extname(file.originalname);
-        const storedName = `${data.employeeId}_${question._id}_${Date.now()}${ext}`;
+        // We add question._id just in case there are multiple file uploads per form to prevent overwriting
+        const isMultiple = questionnaire.questions.filter(q => q.type === 'file').length > 1;
+        const storedName = isMultiple ? `${data.employeeId}_${question._id}${ext}` : `${data.employeeId}${ext}`;
         const newPath = path.join(file.destination, storedName);
         fs.renameSync(file.path, newPath);
         
@@ -81,6 +94,12 @@ export async function submitResponse(questionnaireId, data, files = []) {
           const date = new Date(responseItem.answer);
           if (isNaN(date.getTime())) throw ApiError.badRequest(`Answer for "${question.text}" must be a valid date`);
           item.answer = date.toISOString();
+        } else if (question.type === 'scale') {
+          const allowedChoices = question.choices || ['very_happy', 'happy', 'neutral', 'not_happy', 'very_unhappy'];
+          if (!allowedChoices.includes(responseItem.answer)) {
+            throw ApiError.badRequest(`Answer for "${question.text}" must be one of: ${allowedChoices.join(', ')}`);
+          }
+          item.answer = responseItem.answer;
         } else {
           item.answer = responseItem.answer;
         }
@@ -109,7 +128,8 @@ export async function listResponses(questionnaireId, { page = 1, limit = 10, emp
     // Exact match or partial match on originalName/storedName
     filter.$or = [
       { 'responses.answer.originalName': { $regex: fileName, $options: 'i' } },
-      { 'responses.answer.storedName': { $regex: fileName, $options: 'i' } }
+      { 'responses.answer.storedName': { $regex: fileName, $options: 'i' } },
+      { employeeId: { $regex: fileName, $options: 'i' } }
     ];
   }
 
@@ -127,7 +147,7 @@ export async function getFileData(responseId, fileId) {
   const fileItem = response.responses.find(r => r.type === 'file' && r.answer?.storedName === fileId);
   if (!fileItem || !fileItem.answer) throw ApiError.notFound('File not found in this response');
 
-  return fileItem.answer;
+  return { ...fileItem.answer, employeeId: response.employeeId };
 }
 
 /**
@@ -138,4 +158,32 @@ export async function getFileStream(filePath) {
     throw ApiError.notFound('File not found on disk');
   }
   return fs.createReadStream(filePath);
+}
+
+/**
+ * Downloads all PDF files for a questionnaire as a ZIP.
+ */
+export async function downloadAllFiles(questionnaireId, res) {
+  const filter = { questionnaireId };
+  // Get all responses
+  const { items } = await responseRepo.find(filter, 1, 10000);
+  
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', `attachment; filename="all_responses_${questionnaireId}.zip"`);
+  
+  const archive = new ZipArchive({ zlib: { level: 9 } });
+  archive.pipe(res);
+  
+  for (const response of items) {
+    for (const r of response.responses) {
+      if (r.type === 'file' && r.answer && r.answer.path) {
+        if (fs.existsSync(r.answer.path)) {
+          // Add the file to the zip with the stored name (which is now the employeeId)
+          archive.file(r.answer.path, { name: r.answer.storedName });
+        }
+      }
+    }
+  }
+  
+  await archive.finalize();
 }

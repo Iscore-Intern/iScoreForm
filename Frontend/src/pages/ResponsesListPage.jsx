@@ -4,12 +4,18 @@ import TextField from '../components/form/TextField';
 import PageShell from '../components/layout/PageShell';
 import { useQuestionnaireStore } from '../store/questionnaire.store';
 import { useLanguage } from '../i18n/LanguageContext';
+import axiosClient from '../api/axiosClient';
+import { useParams, useNavigate } from 'react-router-dom';
 
-export default function ResponsesListPage({ id, onNavigate }) {
+export default function ResponsesListPage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
   const { t } = useLanguage();
   const [page, setPage] = useState(1);
   const [employeeId, setEmployeeId] = useState('');
   const [fileName, setFileName] = useState('');
+  const [appliedEmployeeId, setAppliedEmployeeId] = useState('');
+  const [appliedFileName, setAppliedFileName] = useState('');
   
   const { activeItem: form, responsesData, isLoading, error, fetchQuestionnaireById, listResponses } = useQuestionnaireStore();
 
@@ -18,18 +24,21 @@ export default function ResponsesListPage({ id, onNavigate }) {
   }, [id, fetchQuestionnaireById]);
 
   useEffect(() => {
-    listResponses(id, { page, limit: 10, employeeId, fileName });
-  }, [id, page, employeeId, fileName, listResponses]);
+    listResponses(id, { page, limit: 10, employeeId: appliedEmployeeId, fileName: appliedFileName });
+  }, [id, page, appliedEmployeeId, appliedFileName, listResponses]);
 
   const handleFilter = (e) => {
     e.preventDefault();
+    setAppliedEmployeeId(employeeId);
+    setAppliedFileName(fileName);
     setPage(1); // Reset to first page on filter change
-    // State is already updated via inputs, effect will trigger
   };
 
   const clearFilters = () => {
     setEmployeeId('');
     setFileName('');
+    setAppliedEmployeeId('');
+    setAppliedFileName('');
     setPage(1);
   };
 
@@ -44,9 +53,32 @@ export default function ResponsesListPage({ id, onNavigate }) {
   return (
     <PageShell 
       title={`Responses: ${form?.title || 'Loading...'}`} 
-      activePage="responses" 
-      onNavigate={onNavigate}
     >
+      <div style={{ marginBottom: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Button variant="ghost" onClick={() => navigate('/')}>
+          &larr; Back to My Forms
+        </Button>
+        <Button 
+          variant="secondary"
+          onClick={async () => {
+            try {
+              const url = `/questionnaires/${id}/responses/files/download-all`;
+              const res = await axiosClient.get(url, { responseType: 'blob' });
+              const blobUrl = window.URL.createObjectURL(new Blob([res]));
+              const link = document.createElement('a');
+              link.href = blobUrl;
+              link.setAttribute('download', `all_responses_${id}.zip`);
+              document.body.appendChild(link);
+              link.click();
+              link.parentNode.removeChild(link);
+            } catch (err) {
+              alert('Failed to download files: ' + err.message);
+            }
+          }}
+        >
+          Download All Files (ZIP)
+        </Button>
+      </div>
       <div className="responses-filters" style={{ marginBottom: '2rem', padding: '1rem', background: '#f5f5f5', borderRadius: '8px' }}>
         <form onSubmit={handleFilter} style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end' }}>
           <TextField
@@ -59,7 +91,8 @@ export default function ResponsesListPage({ id, onNavigate }) {
             value={fileName}
             onChange={(e) => setFileName(e.target.value)}
           />
-          <div style={{ paddingBottom: '0.5rem' }}>
+          <div style={{ paddingBottom: '0.5rem', display: 'flex', gap: '0.5rem' }}>
+            <Button type="submit">Search</Button>
             <Button type="button" variant="ghost" onClick={clearFilters}>Clear Filters</Button>
           </div>
         </form>
@@ -90,14 +123,27 @@ export default function ResponsesListPage({ id, onNavigate }) {
                         <li key={i} style={{ marginBottom: '0.5rem' }}>
                           <strong>{ans.question}:</strong>{' '}
                           {ans.type === 'file' && ans.answer ? (
-                            <a 
-                              href={`http://localhost:3000/api/questionnaires/${id}/responses/${response._id}/files/${ans.answer.storedName}/download`}
-                              target="_blank"
-                              rel="noreferrer"
-                              style={{ color: '#0056b3', textDecoration: 'underline' }}
+                            <Button 
+                              variant="ghost"
+                              onClick={async () => {
+                                try {
+                                  const url = `/questionnaires/${id}/responses/${response._id}/files/${ans.answer.storedName}/download`;
+                                  const res = await axiosClient.get(url, { responseType: 'blob' });
+                                  const blobUrl = window.URL.createObjectURL(new Blob([res]));
+                                  const link = document.createElement('a');
+                                  link.href = blobUrl;
+                                  link.setAttribute('download', ans.answer.storedName);
+                                  document.body.appendChild(link);
+                                  link.click();
+                                  link.parentNode.removeChild(link);
+                                } catch (err) {
+                                  alert('Failed to download file: ' + err.message);
+                                }
+                              }}
+                              style={{ padding: '0', color: '#0056b3', textDecoration: 'underline' }}
                             >
-                              Download {ans.answer.originalName}
-                            </a>
+                              Download {ans.answer.storedName}
+                            </Button>
                           ) : (
                             <span dir="auto">{String(ans.answer)}</span>
                           )}

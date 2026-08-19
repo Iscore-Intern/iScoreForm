@@ -3,6 +3,7 @@ import Button from '../components/form/Button';
 import FormSection from '../components/form/FormSection';
 import TextArea from '../components/form/TextArea';
 import TextField from '../components/form/TextField';
+import Select from '../components/form/Select';
 import PageShell from '../components/layout/PageShell';
 import ShareLink from '../components/ShareLink';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -13,9 +14,12 @@ import { useQuestionnaireStore } from '../store/questionnaire.store';
 
 const newQuestion = () => ({ id: crypto.randomUUID(), text: '', type: 'short', isRequired: false, options: [] });
 
-const emptyForm = () => ({ title: '', description: '', questions: [newQuestion()] });
+const emptyForm = () => ({ title: '', description: '', endDate: '', formType: 'standard', questions: [newQuestion()] });
 
-export default function CreateQuestionnairePage({ onNavigate }) {
+import { useNavigate } from 'react-router-dom';
+
+export default function CreateQuestionnairePage() {
+  const navigate = useNavigate();
   const { t } = useLanguage();
   const [values, setValues] = useState(emptyForm);
   const [bannerFile, setBannerFile] = useState(null);
@@ -65,6 +69,14 @@ export default function CreateQuestionnairePage({ onNavigate }) {
     setBannerError(null);
     const nextErrors = validateQuestionnaire(values, t);
     
+    // Validate endDate if provided
+    if (values.endDate) {
+      const end = new Date(values.endDate);
+      if (isNaN(end.getTime())) {
+        nextErrors.endDate = t('validation.required') || 'Invalid date';
+      }
+    }
+    
     // Check banner file size
     if (bannerFile && bannerFile.size > 2 * 1024 * 1024) {
       nextErrors.banner = 'Banner file must be under 2MB';
@@ -80,6 +92,8 @@ export default function CreateQuestionnairePage({ onNavigate }) {
     const payload = {
       title: values.title.trim(),
       description: values.description.trim(),
+      endDate: values.endDate ? new Date(values.endDate).toISOString() : undefined,
+      formType: values.formType,
       questions: values.questions.map(({ text, type, options, isRequired }) => ({
         text: text.trim(),
         type,
@@ -123,7 +137,7 @@ export default function CreateQuestionnairePage({ onNavigate }) {
 
   if (saved) {
     return (
-      <PageShell title={t('questionnaire.pageTitle')} activePage="questionnaire" onNavigate={onNavigate}>
+      <PageShell title={t('questionnaire.pageTitle')} showToggle>
         <div className="success">
           <div className="success__badge" aria-hidden="true">✓</div>
           <h2 className="success__title">{t('questionnaire.successTitle')}</h2>
@@ -138,7 +152,7 @@ export default function CreateQuestionnairePage({ onNavigate }) {
           <ShareLink url={buildFormUrl(saved._id, 'questionnaire')} />
           <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', marginTop: '1rem' }}>
             <Button onClick={reset}>{t('common.createAnother')}</Button>
-            <Button variant="secondary" onClick={() => onNavigate('responses_' + saved._id)}>View Responses</Button>
+            <Button variant="secondary" onClick={() => navigate(`/responses/${saved._id}`)}>View Responses</Button>
           </div>
         </div>
       </PageShell>
@@ -153,8 +167,7 @@ export default function CreateQuestionnairePage({ onNavigate }) {
     <PageShell
       title={t('questionnaire.pageTitle')}
       subtitle={t('questionnaire.pageSubtitle')}
-      activePage="questionnaire"
-      onNavigate={onNavigate}
+      showToggle
     >
       <form onSubmit={handleSubmit} noValidate>
         {hasErrors(errors) && <div className="form-alert" role="alert">{t('validation.formHasErrors')}</div>}
@@ -178,6 +191,23 @@ export default function CreateQuestionnairePage({ onNavigate }) {
             value={values.description}
             error={errors.description}
             onChange={setField('description')}
+          />
+          <TextField
+            type="date"
+            label={t('questionnaire.endDate')}
+            hint={t('common.optional')}
+            value={values.endDate}
+            error={errors.endDate}
+            onChange={setField('endDate')}
+          />
+          <Select
+            label="Form Type"
+            options={[
+              { value: 'standard', label: 'Standard Form' },
+              { value: 'survey', label: 'Survey (Requires Dashboard)' }
+            ]}
+            value={values.formType}
+            onChange={setField('formType')}
           />
           
           <div className="form-field">

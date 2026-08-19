@@ -4,6 +4,7 @@ import RadioGroup from './RadioGroup';
 import RatingScale from './RatingScale';
 import TextArea from './TextArea';
 import TextField from './TextField';
+import Button from './Button';
 import { useLanguage } from '../../i18n/LanguageContext';
 
 export default function QuestionField({ question, error, value, onChange, inputRef }) {
@@ -93,11 +94,51 @@ export default function QuestionField({ question, error, value, onChange, inputR
             accept="application/pdf"
             ref={inputRef}
             onChange={(event) => onChange(event.target.files[0])}
-            style={{ display: 'block', marginTop: '0.5rem', marginBottom: '0.5rem' }}
+            style={{ 
+              display: 'block', 
+              marginTop: '0.5rem', 
+              marginBottom: '0.5rem',
+              padding: '0.5rem',
+              border: '1px solid #d1d5db',
+              borderRadius: '0.375rem',
+              backgroundColor: '#f9fafb',
+              width: '100%',
+              cursor: 'pointer'
+            }}
           />
           {error && <p className="form-field__error" role="alert">{error}</p>}
         </div>
       );
+    case 'scale': {
+      const EMOJI_MAP = {
+        very_happy: '😄 Very Happy',
+        happy: '🙂 Happy',
+        neutral: '😐 Neutral',
+        not_happy: '😕 Not Happy',
+        very_unhappy: '😞 Very Unhappy'
+      };
+      const scaleChoices = question.choices || ['very_happy', 'happy', 'neutral', 'not_happy', 'very_unhappy'];
+      
+      return (
+        <div className="form-field" ref={inputRef}>
+          <label className="form-field__label">{common.label}</label>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.5rem', marginBottom: '0.5rem' }}>
+            {scaleChoices.map(choice => (
+              <Button
+                key={choice}
+                type="button"
+                variant={value === choice ? 'primary' : 'ghost'}
+                onClick={() => onChange(choice)}
+                style={{ padding: '0.5rem 1rem', border: '1px solid #ddd' }}
+              >
+                {EMOJI_MAP[choice] || choice}
+              </Button>
+            ))}
+          </div>
+          {error && <p className="form-field__error" role="alert">{error}</p>}
+        </div>
+      );
+    }
     case 'short':
     default:
       return (

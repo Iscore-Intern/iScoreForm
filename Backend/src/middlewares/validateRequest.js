@@ -11,6 +11,16 @@ import ApiError from '../utils/ApiError.js';
  * @returns {Function} Express middleware.
  */
 const validateRequest = (schema) => (req, _res, next) => {
+  // When submitted as multipart/form-data, JSON fields arrive as strings.
+  // Parse them back before validation.
+  if (typeof req.body.responses === 'string') {
+    try {
+      req.body.responses = JSON.parse(req.body.responses);
+    } catch {
+      throw ApiError.badRequest('Invalid JSON in responses field');
+    }
+  }
+
   const { error, value } = schema.validate(req.body, {
     abortEarly: false,
     stripUnknown: true,

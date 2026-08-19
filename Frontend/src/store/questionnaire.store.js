@@ -60,7 +60,7 @@ export const useQuestionnaireStore = create((set) => ({
   },
 
   listResponses: async (id, params) => {
-    set({ isLoading: true, error: null });
+    set({ isLoading: true, error: null, responsesData: null });
     try {
       const data = await api.listQuestionnaireResponses(id, params);
       set({ responsesData: data, isLoading: false });

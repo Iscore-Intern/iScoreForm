@@ -25,6 +25,7 @@ export default function QuestionEditor({
     { value: 'email', label: 'Email' },
     { value: 'date', label: 'Date (Calendar)' },
     { value: 'file', label: 'File Upload (PDF)' },
+    { value: 'scale', label: 'Satisfaction Scale (Emojis)' },
   ];
 
   const updateOption = (optionId, value) => {

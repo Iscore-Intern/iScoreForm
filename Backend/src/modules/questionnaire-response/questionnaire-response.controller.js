@@ -35,9 +35,17 @@ export async function downloadFile(req, res) {
   const { responseId, fileId } = req.params;
   const fileData = await responseService.getFileData(responseId, fileId);
 
-  res.setHeader('Content-Type', 'application/pdf');
-  res.setHeader('Content-Disposition', `attachment; filename="${fileData.originalName}"`);
-  
   const stream = await responseService.getFileStream(fileData.path);
+  
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="${fileData.employeeId}_${fileData.originalName}"`);
+  
   stream.pipe(res);
+}
+
+/**
+ * GET /api/questionnaires/:id/responses/files/download-all
+ */
+export async function downloadAllFiles(req, res) {
+  await responseService.downloadAllFiles(req.params.id, res);
 }

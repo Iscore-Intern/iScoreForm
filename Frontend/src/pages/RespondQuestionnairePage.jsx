@@ -106,6 +106,21 @@ export default function RespondQuestionnairePage({ id }) {
     return <InvalidLinkPage />;
   }
 
+  if (form.endDate) {
+    const endOfDay = new Date(form.endDate);
+    endOfDay.setHours(0, 0, 0, 0);
+    if (new Date() >= endOfDay) {
+      return (
+        <PageShell title={form.title}>
+          <div className="success" style={{ textAlign: 'center', padding: '3rem 1rem' }}>
+            <h2 className="success__title">{t('respond.notOpenTitleGeneric') || 'This form is closed'}</h2>
+            <p className="success__body">{t('respond.notOpenAfterGeneric', { date: new Date(form.endDate).toLocaleDateString() }) || `Entries closed on ${new Date(form.endDate).toLocaleDateString()}.`}</p>
+          </div>
+        </PageShell>
+      );
+    }
+  }
+
   if (done) {
     return (
       <PageShell title={form.title}>

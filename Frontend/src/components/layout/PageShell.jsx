@@ -2,8 +2,9 @@ import logo from '../../assets/iscore-logo.png';
 import { useLanguage } from '../../i18n/LanguageContext';
 import LanguageSwitcher from './LanguageSwitcher';
 import PageToggle from './PageToggle';
+import { Link } from 'react-router-dom';
 
-export default function PageShell({ title, subtitle, activePage, onNavigate, children }) {
+export default function PageShell({ title, subtitle, showToggle, children }) {
   const { t } = useLanguage();
 
   return (
@@ -11,7 +12,9 @@ export default function PageShell({ title, subtitle, activePage, onNavigate, chi
       <header className="shell__header">
         {/* Locked to LTR so the logo and language switcher keep their positions in Arabic. */}
         <div className="shell__header-inner">
-          <img className="brand__logo" src={logo} alt={t('common.brand')} />
+          <Link to="/" style={{ display: 'block', outline: 'none' }}>
+            <img className="brand__logo" src={logo} alt={t('common.brand')} />
+          </Link>
           <LanguageSwitcher />
         </div>
       </header>
@@ -24,7 +27,7 @@ export default function PageShell({ title, subtitle, activePage, onNavigate, chi
           <path d="M0,45 C240,95 480,5 720,32 C960,60 1200,12 1440,50 L1440,90 L0,90 Z" fill="currentColor" />
         </svg>
         <div className="shell__hero-inner">
-          {activePage && <PageToggle activePage={activePage} onNavigate={onNavigate} />}
+          {showToggle && <PageToggle />}
           <h1 className="shell__page-title">{title}</h1>
           {subtitle && <p className="shell__page-subtitle">{subtitle}</p>}
         </div>

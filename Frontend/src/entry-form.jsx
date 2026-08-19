@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles/index.css';
 import { LanguageProvider } from './i18n/LanguageContext';
+import { BrowserRouter } from 'react-router-dom';
 import EnterPrizeDrawPage from './pages/EnterPrizeDrawPage';
 import InvalidLinkPage from './pages/InvalidLinkPage';
 import RespondQuestionnairePage from './pages/RespondQuestionnairePage';
@@ -19,8 +20,10 @@ function PublicForm() {
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <LanguageProvider>
-      <PublicForm />
-    </LanguageProvider>
+    <BrowserRouter>
+      <LanguageProvider>
+        <PublicForm />
+      </LanguageProvider>
+    </BrowserRouter>
   </StrictMode>,
 );

@@ -21,7 +21,10 @@ const emptyForm = () => ({
   endDate: '',
 });
 
-export default function CreatePrizeDrawPage({ onNavigate }) {
+import { useNavigate } from 'react-router-dom';
+
+export default function CreatePrizeDrawPage() {
+  const navigate = useNavigate();
   const { t } = useLanguage();
   const [values, setValues] = useState(emptyForm);
   const [errors, setErrors] = useState({});
@@ -79,7 +82,7 @@ export default function CreatePrizeDrawPage({ onNavigate }) {
 
   if (saved) {
     return (
-      <PageShell title={t('prizeDraw.pageTitle')} activePage="prizeDraw" onNavigate={onNavigate}>
+      <PageShell title={t('prizeDraw.pageTitle')} showToggle>
         <div className="success">
           <div className="success__badge" aria-hidden="true">✓</div>
           <h2 className="success__title">{t('prizeDraw.successTitle')}</h2>
@@ -111,8 +114,7 @@ export default function CreatePrizeDrawPage({ onNavigate }) {
     <PageShell
       title={t('prizeDraw.pageTitle')}
       subtitle={t('prizeDraw.pageSubtitle')}
-      activePage="prizeDraw"
-      onNavigate={onNavigate}
+      showToggle
     >
       <form onSubmit={handleSubmit} noValidate>
         {hasErrors(errors) && <div className="form-alert" role="alert">{t('validation.formHasErrors')}</div>}

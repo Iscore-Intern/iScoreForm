@@ -10,8 +10,8 @@ const questionSchema = Joi.object({
     'string.empty': 'Question text is required',
     'string.max': 'Question text cannot exceed 300 characters',
   }),
-  type: Joi.string().valid('short', 'long', 'multipleChoice', 'rating', 'number', 'email', 'date', 'file').required().messages({
-    'any.only': 'Question type must be one of: short, long, multipleChoice, rating, number, email, date, file',
+  type: Joi.string().valid('short', 'long', 'multipleChoice', 'rating', 'number', 'email', 'date', 'file', 'scale').required().messages({
+    'any.only': 'Question type must be one of: short, long, multipleChoice, rating, number, email, date, file, scale',
   }),
   isRequired: Joi.boolean().default(false),
   options: Joi.when('type', {
@@ -20,6 +20,11 @@ const questionSchema = Joi.object({
       'array.min': 'Multiple-choice questions must have at least 2 options',
     }),
     otherwise: Joi.array().items(Joi.string()).default([]),
+  }),
+  choices: Joi.when('type', {
+    is: 'scale',
+    then: Joi.array().items(Joi.string()).default(['very_happy', 'happy', 'neutral', 'not_happy', 'very_unhappy']),
+    otherwise: Joi.forbidden(),
   }),
 });
 
@@ -36,7 +41,9 @@ export const createQuestionnaireSchema = Joi.object({
   questions: Joi.array().items(questionSchema).min(1).required().messages({
     'array.min': 'At least one question is required',
   }),
+  endDate: Joi.date().iso().allow(null).optional(),
   status: Joi.string().valid('draft', 'published', 'closed').default('published'),
+  formType: Joi.string().valid('standard', 'survey').default('standard'),
 });
 
 /** Schema for updating a questionnaire. */
@@ -51,7 +58,9 @@ export const updateQuestionnaireSchema = Joi.object({
   questions: Joi.array().items(questionSchema).min(1).messages({
     'array.min': 'At least one question is required',
   }),
+  endDate: Joi.date().iso().allow(null).optional(),
   status: Joi.string().valid('draft', 'published', 'closed'),
+  formType: Joi.string().valid('standard', 'survey'),
 })
   .min(1)
   .messages({ 'object.min': 'At least one field must be provided for update' });

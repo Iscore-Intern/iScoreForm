@@ -9,8 +9,8 @@ const responseItemSchema = Joi.object({
   question: Joi.string().trim().required().messages({
     'string.empty': 'Question text is required',
   }),
-  type: Joi.string().valid('short', 'long', 'multipleChoice', 'rating', 'number', 'email', 'date', 'file').required().messages({
-    'any.only': 'Type must be one of: short, long, multipleChoice, rating, number, email, date, file',
+  type: Joi.string().valid('short', 'long', 'multipleChoice', 'rating', 'number', 'email', 'date', 'file', 'scale').required().messages({
+    'any.only': 'Type must be one of: short, long, multipleChoice, rating, number, email, date, file, scale',
   }),
   // Answer validation is handled by the service since it depends on question.isRequired and files
   answer: Joi.any().optional(),

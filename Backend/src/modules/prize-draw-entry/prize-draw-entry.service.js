@@ -35,7 +35,7 @@ export async function submitEntry(prizeDrawId, data) {
     );
   }
 
-  if (startOfDay > new Date(draw.endDate).setHours(0, 0, 0, 0)) {
+  if (startOfDay >= new Date(draw.endDate).setHours(0, 0, 0, 0)) {
     throw ApiError.badRequest(
       `This prize draw has ended. Closed on ${draw.endDate.toISOString().slice(0, 10)}`,
     );

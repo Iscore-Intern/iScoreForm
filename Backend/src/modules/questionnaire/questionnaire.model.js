@@ -17,8 +17,8 @@ const questionSchema = new mongoose.Schema(
       type: String,
       required: [true, 'Question type is required'],
       enum: {
-        values: ['short', 'long', 'multipleChoice', 'rating', 'number', 'email', 'date', 'file'],
-        message: 'Question type must be one of: short, long, multipleChoice, rating, number, email, date, file',
+        values: ['short', 'long', 'multipleChoice', 'rating', 'number', 'email', 'date', 'file', 'scale'],
+        message: 'Question type must be one of: short, long, multipleChoice, rating, number, email, date, file, scale',
       },
     },
     isRequired: {
@@ -33,7 +33,6 @@ const questionSchema = new mongoose.Schema(
       },
     ],
   },
-  { _id: false },
 );
 
 const questionnaireSchema = new mongoose.Schema(
@@ -60,6 +59,10 @@ const questionnaireSchema = new mongoose.Schema(
         message: 'At least one question is required',
       },
     },
+    endDate: {
+      type: Date,
+      // Not required for backward compatibility with old forms, but enforced if present
+    },
     status: {
       type: String,
       enum: {
@@ -68,6 +71,11 @@ const questionnaireSchema = new mongoose.Schema(
       },
       default: 'published',
       index: true,
+    },
+    formType: {
+      type: String,
+      enum: ['standard', 'survey'],
+      default: 'standard',
     },
   },
   {
