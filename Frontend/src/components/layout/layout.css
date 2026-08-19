@@ -1,0 +1,277 @@
+.shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  z-index: 1;
+}
+
+.shell__header {
+  background: var(--color-bg);
+  border-block-end: 1px solid var(--color-border);
+  box-shadow: var(--shadow-header);
+  position: relative;
+}
+
+/* Brand strip across the top of every page. */
+.shell__header::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  height: 4px;
+  background: var(--gradient-brand);
+}
+
+.shell__header-inner {
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-5);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  /* Pinned LTR: the logo stays start-side and the language switcher end-side
+     in both languages, so neither jumps when the page direction flips. */
+  direction: ltr;
+}
+
+.brand__logo {
+  display: block;
+  height: 30px;
+  width: auto;
+}
+
+/* Brand hero band: the logo's purple-to-teal run, blown up behind the title. */
+.shell__hero {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(115deg, #503996 0%, #5c46ab 42%, #42c1c7 100%);
+  background-size: 155% 155%;
+  color: #fff;
+  padding-block: var(--space-6) calc(var(--space-8) + 46px);
+  animation: hero-drift 22s ease-in-out infinite alternate;
+}
+
+/* Mirror the ramp in Arabic so the title always sits on the deep purple end
+   rather than the pale teal one, which white text can't hold contrast against. */
+[dir='rtl'] .shell__hero {
+  background: linear-gradient(245deg, #503996 0%, #5c46ab 42%, #42c1c7 100%);
+  background-size: 155% 155%;
+}
+
+@keyframes hero-drift {
+  from { background-position: 0% 50%; }
+  to { background-position: 100% 50%; }
+}
+
+/* Curved hand-off into the page body. */
+.shell__wave {
+  position: absolute;
+  inset-block-end: -1px;
+  inset-inline: 0;
+  width: 100%;
+  height: 90px;
+  color: var(--color-surface);
+  z-index: 1;
+}
+
+/* Logo "i": teal dot above a rounded stem, scaled way up and dimmed. */
+.hero-glyph {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0.13;
+  background:
+    radial-gradient(circle at 50% 13%, #fff 13%, transparent 13.5%),
+    linear-gradient(180deg, transparent 0 32%, #fff 32% 100%);
+  border-radius: var(--radius-pill);
+  animation: glyph-float 14s ease-in-out infinite alternate;
+}
+
+.hero-glyph--1 {
+  width: 46px;
+  height: 150px;
+  inset-block-start: -28px;
+  inset-inline-end: 14%;
+  transform: rotate(14deg);
+}
+
+.hero-glyph--2 {
+  width: 30px;
+  height: 96px;
+  inset-block-end: 34px;
+  inset-inline-end: 30%;
+  transform: rotate(-20deg);
+  opacity: 0.1;
+  animation-delay: -5s;
+}
+
+.hero-glyph--3 {
+  width: 62px;
+  height: 200px;
+  inset-block-start: -50px;
+  inset-inline-start: 2%;
+  transform: rotate(-8deg);
+  opacity: 0.08;
+  animation-delay: -9s;
+}
+
+@keyframes glyph-float {
+  from { translate: 0 0; }
+  to { translate: 0 18px; }
+}
+
+/* Dot field — the dot over the logo's "i", repeated. */
+.shell__hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.22) 1.5px, transparent 1.6px);
+  background-size: 22px 22px;
+  opacity: 0.55;
+}
+
+/* Soft light bloom, offset to the end side. */
+.shell__hero::after {
+  content: '';
+  position: absolute;
+  width: 26rem;
+  height: 26rem;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.25), transparent 68%);
+  inset-block-start: -14rem;
+  inset-inline-end: -6rem;
+  pointer-events: none;
+}
+
+.shell__hero-inner {
+  position: relative;
+  z-index: 1;
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding-inline: var(--space-5);
+}
+
+.shell__main {
+  flex: 1;
+  width: 100%;
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: 0 var(--space-5) var(--space-8);
+  /* Lift the cards so they straddle the wave's trailing edge. */
+  margin-block-start: calc(var(--space-4) * -1);
+  position: relative;
+  z-index: 2;
+}
+
+/* Glassy segmented control on the hero gradient — same pill language as the
+   EN/AR switcher, scaled up since this is a primary in-page choice. */
+.page-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-1);
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: var(--radius-pill);
+  padding: var(--space-1);
+  max-width: 420px;
+  margin-block-end: var(--space-5);
+  backdrop-filter: blur(8px);
+}
+
+.page-toggle__option {
+  text-align: center;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.88);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background var(--transition), color var(--transition);
+}
+
+.page-toggle__option:hover:not(.page-toggle__option--active) {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
+.page-toggle__option--active {
+  background: #fff;
+  color: var(--color-primary);
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(31, 27, 46, 0.16);
+}
+
+.shell__page-title {
+  font-size: var(--font-size-2xl);
+  color: #fff;
+  letter-spacing: -0.02em;
+  text-shadow: 0 1px 2px rgba(31, 27, 46, 0.18);
+}
+
+.shell__page-title::after {
+  content: '';
+  display: block;
+  width: 52px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.85);
+  margin-block-start: var(--space-3);
+}
+
+.shell__page-subtitle {
+  color: rgba(255, 255, 255, 0.85);
+  margin-block-start: var(--space-3);
+  margin-block-end: 0;
+}
+
+.lang-switch {
+  display: inline-flex;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  padding: 3px;
+  gap: 2px;
+}
+
+.lang-switch__option {
+  border: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  padding: var(--space-1) var(--space-4);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  transition: background var(--transition), color var(--transition);
+}
+
+.lang-switch__option:hover:not(.lang-switch__option--active) {
+  color: var(--color-text);
+}
+
+.lang-switch__option--active {
+  background: var(--color-primary);
+  color: #fff;
+}
+
+@media (max-width: 600px) {
+  /* Keep padding-block-start at 0 so the cards still ride the wave. */
+  .shell__main {
+    padding-inline: var(--space-4);
+    padding-block-end: var(--space-6);
+  }
+
+  .shell__header-inner {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .shell__hero-inner {
+    padding-inline: var(--space-4);
+  }
+
+  .shell__wave {
+    height: 56px;
+  }
+}
