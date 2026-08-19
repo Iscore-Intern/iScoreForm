@@ -6,21 +6,27 @@ import TextField from '../components/form/TextField';
 import PageShell from '../components/layout/PageShell';
 import ShareLink from '../components/ShareLink';
 import { useLanguage } from '../i18n/LanguageContext';
-import { buildFormUrl, encodeQuestionnaire } from '../utils/formLink';
+import { buildFormUrl } from '../utils/formLink';
 import { DESCRIPTION_MAX, TITLE_MAX, hasErrors, validateQuestionnaire } from '../utils/validation';
 import QuestionEditor from './questionnaire/QuestionEditor';
+import { useQuestionnaireStore } from '../store/questionnaire.store';
 
-const newQuestion = () => ({ id: crypto.randomUUID(), text: '', type: 'short', options: [] });
+const newQuestion = () => ({ id: crypto.randomUUID(), text: '', type: 'short', isRequired: false, options: [] });
 
 const emptyForm = () => ({ title: '', description: '', questions: [newQuestion()] });
 
 export default function CreateQuestionnairePage({ onNavigate }) {
   const { t } = useLanguage();
   const [values, setValues] = useState(emptyForm);
+  const [bannerFile, setBannerFile] = useState(null);
   const [errors, setErrors] = useState({});
   const [saved, setSaved] = useState(null);
+  const [bannerError, setBannerError] = useState(null);
   const firstInvalidRef = useRef(null);
+  const fileInputRef = useRef(null);
   const shouldFocus = useRef(false);
+
+  const { createQuestionnaire, uploadBanner, isLoading, error: storeError, clearError } = useQuestionnaireStore();
 
   useEffect(() => {
     if (shouldFocus.current && firstInvalidRef.current) {
@@ -53,9 +59,17 @@ export default function CreateQuestionnairePage({ onNavigate }) {
     }));
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
+    clearError();
+    setBannerError(null);
     const nextErrors = validateQuestionnaire(values, t);
+    
+    // Check banner file size
+    if (bannerFile && bannerFile.size > 2 * 1024 * 1024) {
+      nextErrors.banner = 'Banner file must be under 2MB';
+    }
+
     setErrors(nextErrors);
 
     if (hasErrors(nextErrors)) {
@@ -66,23 +80,45 @@ export default function CreateQuestionnairePage({ onNavigate }) {
     const payload = {
       title: values.title.trim(),
       description: values.description.trim(),
-      questions: values.questions.map(({ text, type, options }) => ({
+      questions: values.questions.map(({ text, type, options, isRequired }) => ({
         text: text.trim(),
         type,
+        isRequired,
         ...(type === 'multipleChoice'
           ? { options: options.map((option) => option.value.trim()).filter(Boolean) }
           : {}),
       })),
     };
 
-    console.log('Questionnaire payload', payload);
-    setSaved(payload);
+    try {
+      const data = await createQuestionnaire(payload);
+      
+      // Upload banner if selected
+      if (bannerFile) {
+        try {
+          const formData = new FormData();
+          formData.append('banner', bannerFile);
+          await uploadBanner(data._id, formData);
+        } catch (bannerErr) {
+          // Banner failed but form was created
+          setBannerError(bannerErr.message || 'Failed to upload banner image.');
+        }
+      }
+
+      setSaved(data);
+    } catch (err) {
+      // Store handles error for form creation
+    }
   };
 
   const reset = () => {
     setValues(emptyForm());
+    setBannerFile(null);
     setErrors({});
+    setBannerError(null);
     setSaved(null);
+    clearError();
+    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   if (saved) {
@@ -94,8 +130,16 @@ export default function CreateQuestionnairePage({ onNavigate }) {
           <p className="success__body">
             {t('questionnaire.successBody', { title: saved.title, count: saved.questions.length })}
           </p>
-          <ShareLink url={buildFormUrl(encodeQuestionnaire(saved))} />
-          <Button onClick={reset}>{t('common.createAnother')}</Button>
+          {bannerError && (
+            <div className="form-alert" role="alert" style={{ marginBottom: '1rem', backgroundColor: '#fff3cd', color: '#856404', borderColor: '#ffeeba' }}>
+              <strong>Warning:</strong> {bannerError}
+            </div>
+          )}
+          <ShareLink url={buildFormUrl(saved._id, 'questionnaire')} />
+          <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', marginTop: '1rem' }}>
+            <Button onClick={reset}>{t('common.createAnother')}</Button>
+            <Button variant="secondary" onClick={() => onNavigate('responses_' + saved._id)}>View Responses</Button>
+          </div>
         </div>
       </PageShell>
     );
@@ -114,6 +158,7 @@ export default function CreateQuestionnairePage({ onNavigate }) {
     >
       <form onSubmit={handleSubmit} noValidate>
         {hasErrors(errors) && <div className="form-alert" role="alert">{t('validation.formHasErrors')}</div>}
+        {storeError && <div className="form-alert" role="alert">{storeError}</div>}
 
         <FormSection title={t('questionnaire.basicSection')} icon="document">
           <TextField
@@ -134,6 +179,34 @@ export default function CreateQuestionnairePage({ onNavigate }) {
             error={errors.description}
             onChange={setField('description')}
           />
+          
+          <div className="form-field">
+            <label className="form-field__label">Banner Image (Optional)</label>
+            <p className="form-field__hint">Max 2MB. JPG, PNG, WebP.</p>
+            <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', marginTop: '0.5rem' }}>
+              <input 
+                type="file" 
+                accept="image/jpeg,image/png,image/webp" 
+                ref={fileInputRef}
+                onChange={(e) => setBannerFile(e.target.files[0])}
+                style={{ display: 'block' }}
+              />
+              {bannerFile && (
+                <Button 
+                  type="button" 
+                  variant="danger-ghost" 
+                  onClick={() => {
+                    setBannerFile(null);
+                    if (fileInputRef.current) fileInputRef.current.value = '';
+                  }}
+                  style={{ padding: '0.25rem 0.5rem', fontSize: '0.875rem' }}
+                >
+                  Clear
+                </Button>
+              )}
+            </div>
+            {errors.banner && <p className="form-field__error" role="alert">{errors.banner}</p>}
+          </div>
         </FormSection>
 
         <FormSection title={t('questionnaire.questionsSection')} description={t('questionnaire.questionsHint')} icon="list">
@@ -155,8 +228,10 @@ export default function CreateQuestionnairePage({ onNavigate }) {
         </FormSection>
 
         <div className="form-actions">
-          <Button type="submit">{t('questionnaire.submit')}</Button>
-          <Button variant="ghost" onClick={reset}>
+          <Button type="submit" disabled={isLoading}>
+            {isLoading ? 'Creating...' : t('questionnaire.submit')}
+          </Button>
+          <Button variant="ghost" onClick={reset} disabled={isLoading}>
             {t('common.cancel')}
           </Button>
         </div>

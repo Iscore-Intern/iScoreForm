@@ -2,6 +2,7 @@ import Button from '../../components/form/Button';
 import FieldError from '../../components/form/FieldError';
 import Select from '../../components/form/Select';
 import TextField from '../../components/form/TextField';
+import Checkbox from '../../components/form/Checkbox';
 import { useLanguage } from '../../i18n/LanguageContext';
 
 export default function QuestionEditor({
@@ -16,10 +17,14 @@ export default function QuestionEditor({
   const { t } = useLanguage();
 
   const typeOptions = [
-    { value: 'short', label: t('questionnaire.types.short') },
-    { value: 'long', label: t('questionnaire.types.long') },
-    { value: 'multipleChoice', label: t('questionnaire.types.multipleChoice') },
-    { value: 'rating', label: t('questionnaire.types.rating') },
+    { value: 'short', label: t('questionnaire.types.short') || 'Short Text' },
+    { value: 'long', label: t('questionnaire.types.long') || 'Long Text' },
+    { value: 'multipleChoice', label: t('questionnaire.types.multipleChoice') || 'Multiple Choice' },
+    { value: 'rating', label: t('questionnaire.types.rating') || 'Rating' },
+    { value: 'number', label: 'Number' },
+    { value: 'email', label: 'Email' },
+    { value: 'date', label: 'Date (Calendar)' },
+    { value: 'file', label: 'File Upload (PDF)' },
   ];
 
   const updateOption = (optionId, value) => {
@@ -82,12 +87,23 @@ export default function QuestionEditor({
         onChange={(event) => onChange({ ...question, text: event.target.value })}
       />
 
-      <Select
-        label={t('questionnaire.questionType')}
-        options={typeOptions}
-        value={question.type}
-        onChange={(event) => handleTypeChange(event.target.value)}
-      />
+      <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-start' }}>
+        <div style={{ flex: 1 }}>
+          <Select
+            label={t('questionnaire.questionType')}
+            options={typeOptions}
+            value={question.type}
+            onChange={(event) => handleTypeChange(event.target.value)}
+          />
+        </div>
+        <div style={{ marginTop: '2.2rem' }}>
+          <Checkbox
+            label="Required Question"
+            checked={!!question.isRequired}
+            onChange={(checked) => onChange({ ...question, isRequired: checked })}
+          />
+        </div>
+      </div>
 
       {question.type === 'multipleChoice' && (
         <div className="options">

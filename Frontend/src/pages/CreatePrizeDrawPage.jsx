@@ -8,8 +8,9 @@ import TextField from '../components/form/TextField';
 import PageShell from '../components/layout/PageShell';
 import ShareLink from '../components/ShareLink';
 import { useLanguage } from '../i18n/LanguageContext';
-import { buildFormUrl, encodePrizeDraw } from '../utils/formLink';
+import { buildFormUrl } from '../utils/formLink';
 import { DESCRIPTION_MAX, TITLE_MAX, hasErrors, validatePrizeDraw } from '../utils/validation';
+import { usePrizeDrawStore } from '../store/prizeDraw.store';
 
 const emptyForm = () => ({
   title: '',
@@ -28,6 +29,8 @@ export default function CreatePrizeDrawPage({ onNavigate }) {
   const firstInvalidRef = useRef(null);
   const shouldFocus = useRef(false);
 
+  const { createPrizeDraw, isLoading, error: storeError, clearError } = usePrizeDrawStore();
+
   useEffect(() => {
     if (shouldFocus.current && firstInvalidRef.current) {
       firstInvalidRef.current.focus();
@@ -39,8 +42,9 @@ export default function CreatePrizeDrawPage({ onNavigate }) {
     setValues((current) => ({ ...current, [field]: event.target.value }));
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
+    clearError();
     const nextErrors = validatePrizeDraw(values, t);
     setErrors(nextErrors);
 
@@ -58,14 +62,19 @@ export default function CreatePrizeDrawPage({ onNavigate }) {
       endDate: values.endDate,
     };
 
-    console.log('Prize draw payload', payload);
-    setSaved(payload);
+    try {
+      const data = await createPrizeDraw(payload);
+      setSaved(data);
+    } catch (err) {
+      // Store handles error state
+    }
   };
 
   const reset = () => {
     setValues(emptyForm());
     setErrors({});
     setSaved(null);
+    clearError();
   };
 
   if (saved) {
@@ -77,11 +86,11 @@ export default function CreatePrizeDrawPage({ onNavigate }) {
           <p className="success__body">
             {t('prizeDraw.successBody', {
               title: saved.title,
-              start: saved.startDate,
-              end: saved.endDate,
+              start: new Date(saved.startDate).toLocaleDateString(),
+              end: new Date(saved.endDate).toLocaleDateString(),
             })}
           </p>
-          <ShareLink url={buildFormUrl(encodePrizeDraw(saved))} />
+          <ShareLink url={buildFormUrl(saved._id, 'prizeDraw')} />
           <Button onClick={reset}>{t('common.createAnother')}</Button>
         </div>
       </PageShell>

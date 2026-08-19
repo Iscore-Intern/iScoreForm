@@ -1,22 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
 import Button from '../components/form/Button';
 import FormSection from '../components/form/FormSection';
-import RadioGroup from '../components/form/RadioGroup';
-import RatingScale from '../components/form/RatingScale';
-import TextArea from '../components/form/TextArea';
 import TextField from '../components/form/TextField';
+import QuestionField from '../components/form/QuestionField';
 import PageShell from '../components/layout/PageShell';
 import { useLanguage } from '../i18n/LanguageContext';
+import { useQuestionnaireStore } from '../store/questionnaire.store';
+import InvalidLinkPage from './InvalidLinkPage';
 
-const ANSWER_MAX = 2000;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export default function RespondQuestionnairePage({ form }) {
+export default function RespondQuestionnairePage({ id }) {
   const { t } = useLanguage();
+  const [employeeId, setEmployeeId] = useState('');
   const [answers, setAnswers] = useState({});
   const [errors, setErrors] = useState({});
   const [done, setDone] = useState(false);
   const firstInvalidRef = useRef(null);
   const shouldFocus = useRef(false);
+
+  const { activeItem: form, isLoading, error: storeError, fetchQuestionnaireById, submitResponse, clearError } = useQuestionnaireStore();
+
+  useEffect(() => {
+    fetchQuestionnaireById(id);
+    return () => clearError();
+  }, [id, fetchQuestionnaireById, clearError]);
 
   useEffect(() => {
     if (shouldFocus.current && firstInvalidRef.current) {
@@ -25,20 +33,36 @@ export default function RespondQuestionnairePage({ form }) {
     }
   });
 
-  const setAnswer = (id, value) => setAnswers((current) => ({ ...current, [id]: value }));
+  const setAnswer = (qId, value) => setAnswers((current) => ({ ...current, [qId]: value }));
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
+    if (!form) return;
 
-    // Every question is required.
     const nextErrors = {};
+    
+    if (!employeeId.trim()) {
+      nextErrors.employeeId = t('validation.employeeIdRequired') || 'Employee ID is required';
+    }
+
     form.questions.forEach((question) => {
-      const answer = answers[question.id];
-      const blank = typeof answer === 'string' ? !answer.trim() : answer === undefined;
-      if (!blank) return;
-      if (question.type === 'multipleChoice') nextErrors[question.id] = t('validation.chooseOption');
-      else if (question.type === 'rating') nextErrors[question.id] = t('validation.chooseRating');
-      else nextErrors[question.id] = t('validation.answerRequired');
+      const answer = answers[question._id];
+      const isFile = question.type === 'file';
+      const blank = isFile ? !answer : (typeof answer === 'string' ? !answer.trim() : answer === undefined || answer === null);
+      
+      if (question.isRequired && blank) {
+        if (question.type === 'multipleChoice') nextErrors[question._id] = t('validation.chooseOption');
+        else if (question.type === 'rating') nextErrors[question._id] = t('validation.chooseRating');
+        else nextErrors[question._id] = t('validation.answerRequired');
+      }
+
+      if (!blank && question.type === 'email' && !EMAIL_PATTERN.test(answer.trim())) {
+        nextErrors[question._id] = t('validation.emailInvalid') || 'Invalid email address';
+      }
+      
+      if (!blank && question.type === 'file' && answer.type !== 'application/pdf') {
+        nextErrors[question._id] = 'Only PDF files are allowed';
+      }
     });
 
     setErrors(nextErrors);
@@ -47,18 +71,40 @@ export default function RespondQuestionnairePage({ form }) {
       return;
     }
 
-    const payload = {
-      title: form.title,
-      responses: form.questions.map((question) => ({
-        question: question.text,
-        type: question.type,
-        answer: typeof answers[question.id] === 'string' ? answers[question.id].trim() : answers[question.id],
-      })),
-    };
+    // Build FormData payload
+    const formData = new FormData();
+    formData.append('employeeId', employeeId.trim());
+    
+    const responsesPayload = form.questions.map((question) => {
+      const answer = answers[question._id];
+      const isFile = question.type === 'file';
+      const val = typeof answer === 'string' ? answer.trim() : answer;
+      
+      if (isFile && answer) {
+        formData.append(`file_${question._id}`, answer);
+        return { question: question.text, type: question.type, answer: null }; // File is handled via multer
+      } else {
+        return { question: question.text, type: question.type, answer: val };
+      }
+    });
 
-    console.log('Questionnaire response', payload);
-    setDone(true);
+    formData.append('responses', JSON.stringify(responsesPayload));
+
+    try {
+      await submitResponse(id, formData);
+      setDone(true);
+    } catch (err) {
+      // Store handles error
+    }
   };
+
+  if (isLoading && !form) {
+    return <PageShell title="Loading..."><p>Loading form...</p></PageShell>;
+  }
+
+  if (!form) {
+    return <InvalidLinkPage />;
+  }
 
   if (done) {
     return (
@@ -72,77 +118,56 @@ export default function RespondQuestionnairePage({ form }) {
     );
   }
 
-  const firstInvalidId = form.questions.find((question) => errors[question.id])?.id;
-
-  const renderQuestion = (question) => {
-    const label = question.text;
-    const error = errors[question.id];
-    const ref = question.id === firstInvalidId ? firstInvalidRef : undefined;
-    const common = { label, error };
-
-    switch (question.type) {
-      case 'long':
-        return (
-          <TextArea
-            {...common}
-            ref={ref}
-            maxLength={ANSWER_MAX}
-            value={answers[question.id] ?? ''}
-            onChange={(event) => setAnswer(question.id, event.target.value)}
-          />
-        );
-      case 'multipleChoice':
-        return (
-          <RadioGroup
-            {...common}
-            inputRef={ref}
-            options={question.options}
-            value={answers[question.id]}
-            onChange={(value) => setAnswer(question.id, value)}
-          />
-        );
-      case 'rating':
-        return (
-          <RatingScale
-            {...common}
-            inputRef={ref}
-            value={answers[question.id]}
-            lowLabel={t('respond.ratingLow')}
-            highLabel={t('respond.ratingHigh')}
-            onChange={(value) => setAnswer(question.id, value)}
-          />
-        );
-      default:
-        return (
-          <TextField
-            {...common}
-            ref={ref}
-            maxLength={ANSWER_MAX}
-            value={answers[question.id] ?? ''}
-            onChange={(event) => setAnswer(question.id, event.target.value)}
-          />
-        );
-    }
-  };
+  const firstInvalidId = form.questions.find((question) => errors[question._id])?._id;
 
   return (
     <PageShell title={form.title} subtitle={form.description || undefined}>
-      <form onSubmit={handleSubmit} noValidate>
+      {form.imageBanner && (
+        <div style={{ marginBottom: '2rem' }}>
+          <img 
+            src={`http://localhost:3000${form.imageBanner}`} 
+            alt="Form Banner" 
+            style={{ width: '100%', maxHeight: '300px', objectFit: 'cover', borderRadius: '8px' }} 
+          />
+        </div>
+      )}
+      
+      <form onSubmit={handleSubmit} noValidate encType="multipart/form-data">
         {Object.keys(errors).length > 0 && (
-          <div className="form-alert" role="alert">{t('validation.answersHaveErrors')}</div>
+          <div className="form-alert" role="alert">{t('validation.answersHaveErrors') || 'Please fix the errors below'}</div>
         )}
+        {storeError && <div className="form-alert" role="alert">{storeError}</div>}
+
+        <FormSection title="Your Details">
+          <TextField
+            ref={errors.employeeId ? firstInvalidRef : undefined}
+            label="Employee ID *"
+            value={employeeId}
+            error={errors.employeeId}
+            onChange={(e) => setEmployeeId(e.target.value)}
+            dir="auto"
+          />
+        </FormSection>
 
         {form.questions.map((question, index) => (
-          <FormSection key={question.id}>
+          <FormSection key={question._id}>
             <p className="respond__counter">
               {t('respond.questionOf', { number: index + 1, total: form.questions.length })}
             </p>
-            {renderQuestion(question)}
+            <QuestionField
+              question={question}
+              error={errors[question._id]}
+              value={answers[question._id]}
+              onChange={(val) => setAnswer(question._id, val)}
+              inputRef={question._id === firstInvalidId ? firstInvalidRef : undefined}
+            />
           </FormSection>
         ))}
 
         <div className="form-actions">
-          <Button type="submit">{t('respond.submit')}</Button>
+          <Button type="submit" disabled={isLoading}>
+            {isLoading ? 'Submitting...' : t('respond.submit')}
+          </Button>
         </div>
       </form>
     </PageShell>
