@@ -164,44 +164,7 @@
   z-index: 2;
 }
 
-/* Glassy segmented control on the hero gradient — same pill language as the
-   EN/AR switcher, scaled up since this is a primary in-page choice. */
-.page-toggle {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-1);
-  background: rgba(255, 255, 255, 0.16);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  border-radius: var(--radius-pill);
-  padding: var(--space-1);
-  max-width: 420px;
-  margin-block-end: var(--space-5);
-  backdrop-filter: blur(8px);
-}
 
-.page-toggle__option {
-  text-align: center;
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-pill);
-  font-size: var(--font-size-sm);
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.88);
-  text-decoration: none;
-  cursor: pointer;
-  transition: background var(--transition), color var(--transition);
-}
-
-.page-toggle__option:hover:not(.page-toggle__option--active) {
-  background: rgba(255, 255, 255, 0.14);
-  color: #fff;
-}
-
-.page-toggle__option--active {
-  background: #fff;
-  color: var(--color-primary);
-  font-weight: 700;
-  box-shadow: 0 2px 8px rgba(31, 27, 46, 0.16);
-}
 
 .shell__page-title {
   font-size: var(--font-size-2xl);

@@ -1,0 +1,90 @@
+/**
+ * Questionnaire Mongoose model.
+ * @module modules/questionnaire/questionnaire.model
+ */
+
+import mongoose from 'mongoose';
+
+const questionSchema = new mongoose.Schema(
+  {
+    text: {
+      type: String,
+      required: [true, 'Question text is required'],
+      maxlength: [300, 'Question text cannot exceed 300 characters'],
+      trim: true,
+    },
+    type: {
+      type: String,
+      required: [true, 'Question type is required'],
+      enum: {
+        values: ['short', 'long', 'multipleChoice', 'rating', 'number', 'email', 'date', 'file', 'scale'],
+        message: 'Question type must be one of: short, long, multipleChoice, rating, number, email, date, file, scale',
+      },
+    },
+    isRequired: {
+      type: Boolean,
+      default: false,
+    },
+    options: [
+      {
+        type: String,
+        maxlength: [200, 'Option text cannot exceed 200 characters'],
+        trim: true,
+      },
+    ],
+  },
+);
+
+const questionnaireSchema = new mongoose.Schema(
+  {
+    title: {
+      type: String,
+      required: [true, 'Title is required'],
+      maxlength: [120, 'Title cannot exceed 120 characters'],
+      trim: true,
+    },
+    description: {
+      type: String,
+      maxlength: [500, 'Description cannot exceed 500 characters'],
+      trim: true,
+      default: '',
+    },
+    imageBanner: {
+      type: String, // Store path/URL to the banner
+    },
+    questions: {
+      type: [questionSchema],
+      validate: {
+        validator: (v) => Array.isArray(v) && v.length > 0,
+        message: 'At least one question is required',
+      },
+    },
+    endDate: {
+      type: Date,
+      // Not required for backward compatibility with old forms, but enforced if present
+    },
+    status: {
+      type: String,
+      enum: {
+        values: ['draft', 'published', 'closed'],
+        message: 'Status must be one of: draft, published, closed',
+      },
+      default: 'published',
+      index: true,
+    },
+    formType: {
+      type: String,
+      enum: ['standard', 'survey'],
+      default: 'standard',
+    },
+  },
+  {
+    timestamps: true,
+  },
+);
+
+questionnaireSchema.index({ status: 1, createdAt: -1 });
+
+const Questionnaire = mongoose.model('Questionnaire', questionnaireSchema);
+
+export default Questionnaire;
