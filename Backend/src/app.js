@@ -69,14 +69,31 @@ const writeLimiter = rateLimit({
   message: { success: false, message: 'Too many requests, please try again later', errors: [] },
 });
 
-app.use('/api/questionnaires', (req, res, next) => {
-  if (['POST', 'PUT', 'DELETE'].includes(req.method)) return writeLimiter(req, res, next);
-  next();
+// Public submissions are a different shape of traffic from creator actions:
+// a whole office answering a form or entering a draw arrives from a handful of
+// shared IPs within minutes, so they need a far higher ceiling than the
+// hundred-per-quarter-hour that suits creating and editing forms.
+const submissionLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 2000,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many requests, please try again later', errors: [] },
 });
-app.use('/api/prize-draws', (req, res, next) => {
-  if (['POST', 'PUT', 'DELETE'].includes(req.method)) return writeLimiter(req, res, next);
-  next();
-});
+
+/** Matches the public submission paths: /:id/responses and /:id/entries. */
+const SUBMISSION_PATH = /^\/[^/]+\/(responses|entries)\/?$/;
+
+const limitWrites = (req, res, next) => {
+  if (!['POST', 'PUT', 'DELETE'].includes(req.method)) return next();
+  if (req.method === 'POST' && SUBMISSION_PATH.test(req.path)) {
+    return submissionLimiter(req, res, next);
+  }
+  return writeLimiter(req, res, next);
+};
+
+app.use('/api/questionnaires', limitWrites);
+app.use('/api/prize-draws', limitWrites);
 
 // ── Health check ──────────────────────────────────────────────────────────────
 app.get('/', (_req, res) => {

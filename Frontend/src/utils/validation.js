@@ -47,7 +47,10 @@ export function validateQuestionnaire({ title, description, questions }, t) {
   return errors;
 }
 
-export function validatePrizeDraw({ title, description, prizeDetails, startDate, endDate }, t) {
+export function validatePrizeDraw(
+  { title, description, prizeDetails, entryMethod, questionnaireId, winnerCount, startDate, endDate },
+  t,
+) {
   const errors = {};
 
   if (isBlank(title)) {
@@ -62,6 +65,15 @@ export function validatePrizeDraw({ title, description, prizeDetails, startDate,
 
   if (isBlank(prizeDetails)) {
     errors.prizeDetails = t('validation.prizeDetailsRequired');
+  }
+
+  const winners = Number(winnerCount);
+  if (!Number.isInteger(winners) || winners < 1 || winners > 50) {
+    errors.winnerCount = t('validation.winnerCountRange');
+  }
+
+  if (entryMethod === 'questionnaire' && isBlank(questionnaireId)) {
+    errors.questionnaireId = t('validation.questionnaireRequired');
   }
 
   if (isBlank(startDate)) {

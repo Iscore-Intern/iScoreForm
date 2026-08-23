@@ -19,6 +19,13 @@ const prizeDrawEntrySchema = new mongoose.Schema(
       maxlength: [120, 'Name cannot exceed 120 characters'],
       trim: true,
     },
+    employeeId: {
+      type: String,
+      required: [true, 'Employee ID is required'],
+      maxlength: [60, 'Employee ID cannot exceed 60 characters'],
+      trim: true,
+      index: true,
+    },
     email: {
       type: String,
       required: [true, 'Email is required'],
@@ -36,14 +43,21 @@ const prizeDrawEntrySchema = new mongoose.Schema(
       type: Boolean,
       required: [true, 'Consent is required'],
     },
+    // Set when the draw is questionnaire-gated: the answers submitted alongside
+    // this entry, stored in the questionnaire's own responses collection.
+    questionnaireResponseId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'QuestionnaireResponse',
+      default: null,
+    },
   },
   {
     timestamps: true,
   },
 );
 
-// Prevent duplicate entries: one email per draw
-prizeDrawEntrySchema.index({ prizeDrawId: 1, email: 1 }, { unique: true });
+// Prevent duplicate entries: one employee per draw
+prizeDrawEntrySchema.index({ prizeDrawId: 1, employeeId: 1 }, { unique: true });
 
 const PrizeDrawEntry = mongoose.model('PrizeDrawEntry', prizeDrawEntrySchema);
 

@@ -64,15 +64,16 @@ export default function ResponsesListPage() {
             try {
               const url = `/questionnaires/${id}/responses/files/download-all`;
               const res = await axiosClient.get(url, { responseType: 'blob' });
-              const blobUrl = window.URL.createObjectURL(new Blob([res]));
+              const blobUrl = window.URL.createObjectURL(new Blob([res], { type: 'application/zip' }));
               const link = document.createElement('a');
               link.href = blobUrl;
               link.setAttribute('download', `all_responses_${id}.zip`);
               document.body.appendChild(link);
               link.click();
               link.parentNode.removeChild(link);
+              window.URL.revokeObjectURL(blobUrl);
             } catch (err) {
-              alert('Failed to download files: ' + err.message);
+              alert(err.message);
             }
           }}
         >

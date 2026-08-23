@@ -7,12 +7,20 @@
 import { Router } from 'express';
 import asyncHandler from '../../middlewares/asyncHandler.js';
 import validateRequest from '../../middlewares/validateRequest.js';
+import { uploadResponseFiles } from '../../middlewares/upload.js';
 import * as controller from './prize-draw-entry.controller.js';
 import { createEntrySchema } from './prize-draw-entry.validation.js';
 
 const router = Router({ mergeParams: true });
 
-router.post('/', validateRequest(createEntrySchema), asyncHandler(controller.create));
+// Questionnaire-gated draws submit the entry and the answers together, which
+// may include file uploads — so entries arrive as multipart/form-data.
+router.post(
+  '/',
+  uploadResponseFiles.any(),
+  validateRequest(createEntrySchema),
+  asyncHandler(controller.create),
+);
 router.get('/', asyncHandler(controller.list));
 
 export default router;

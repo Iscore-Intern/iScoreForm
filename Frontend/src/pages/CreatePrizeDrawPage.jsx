@@ -11,12 +11,15 @@ import { useLanguage } from '../i18n/LanguageContext';
 import { buildFormUrl } from '../utils/formLink';
 import { DESCRIPTION_MAX, TITLE_MAX, hasErrors, validatePrizeDraw } from '../utils/validation';
 import { usePrizeDrawStore } from '../store/prizeDraw.store';
+import { useQuestionnaireStore } from '../store/questionnaire.store';
 
 const emptyForm = () => ({
   title: '',
   description: '',
   prizeDetails: '',
   entryMethod: 'automatic',
+  questionnaireId: '',
+  winnerCount: '1',
   startDate: '',
   endDate: '',
 });
@@ -33,6 +36,16 @@ export default function CreatePrizeDrawPage() {
   const shouldFocus = useRef(false);
 
   const { createPrizeDraw, isLoading, error: storeError, clearError } = usePrizeDrawStore();
+  const { questionnairesData, listQuestionnaires } = useQuestionnaireStore();
+
+  const requiresQuestionnaire = values.entryMethod === 'questionnaire';
+
+  // The picker only has to be populated once the creator gates the draw.
+  useEffect(() => {
+    if (requiresQuestionnaire && !questionnairesData) {
+      listQuestionnaires({ page: 1, limit: 100 }).catch(() => {});
+    }
+  }, [requiresQuestionnaire, questionnairesData, listQuestionnaires]);
 
   useEffect(() => {
     if (shouldFocus.current && firstInvalidRef.current) {
@@ -61,6 +74,8 @@ export default function CreatePrizeDrawPage() {
       description: values.description.trim(),
       prizeDetails: values.prizeDetails.trim(),
       entryMethod: values.entryMethod,
+      questionnaireId: requiresQuestionnaire ? values.questionnaireId : null,
+      winnerCount: Number(values.winnerCount),
       startDate: values.startDate,
       endDate: values.endDate,
     };
@@ -102,11 +117,25 @@ export default function CreatePrizeDrawPage() {
 
   const entryMethods = [
     { value: 'automatic', label: t('prizeDraw.methods.automatic') },
-    { value: 'manual', label: t('prizeDraw.methods.manual') },
     { value: 'questionnaire', label: t('prizeDraw.methods.questionnaire') },
   ];
 
-  const firstErrorField = ['title', 'prizeDetails', 'startDate', 'endDate'].find(
+  const questionnaireOptions = [
+    { value: '', label: t('prizeDraw.chooseQuestionnairePlaceholder') },
+    ...(questionnairesData?.items || []).map((questionnaire) => ({
+      value: questionnaire._id,
+      label: questionnaire.title,
+    })),
+  ];
+
+  const firstErrorField = [
+    'title',
+    'prizeDetails',
+    'winnerCount',
+    'questionnaireId',
+    'startDate',
+    'endDate',
+  ].find(
     (field) => errors[field],
   );
 
@@ -118,6 +147,7 @@ export default function CreatePrizeDrawPage() {
     >
       <form onSubmit={handleSubmit} noValidate>
         {hasErrors(errors) && <div className="form-alert" role="alert">{t('validation.formHasErrors')}</div>}
+        {storeError && <div className="form-alert" role="alert">{storeError}</div>}
 
         <FormSection title={t('prizeDraw.basicSection')} icon="document">
           <TextField
@@ -150,12 +180,35 @@ export default function CreatePrizeDrawPage() {
             error={errors.prizeDetails}
             onChange={setField('prizeDetails')}
           />
+          <TextField
+            ref={firstErrorField === 'winnerCount' ? firstInvalidRef : undefined}
+            label={t('prizeDraw.winnerCount')}
+            hint={t('prizeDraw.winnerCountHint')}
+            type="number"
+            min="1"
+            max="50"
+            value={values.winnerCount}
+            error={errors.winnerCount}
+            onChange={setField('winnerCount')}
+          />
           <Select
             label={t('prizeDraw.entryMethod')}
+            hint={t('prizeDraw.entryMethodHint')}
             options={entryMethods}
             value={values.entryMethod}
             onChange={setField('entryMethod')}
           />
+          {requiresQuestionnaire && (
+            <Select
+              ref={firstErrorField === 'questionnaireId' ? firstInvalidRef : undefined}
+              label={t('prizeDraw.chooseQuestionnaire')}
+              hint={t('prizeDraw.chooseQuestionnaireHint')}
+              options={questionnaireOptions}
+              value={values.questionnaireId}
+              error={errors.questionnaireId}
+              onChange={setField('questionnaireId')}
+            />
+          )}
         </FormSection>
 
         <FormSection title={t('prizeDraw.scheduleSection')} icon="calendar">
@@ -176,7 +229,7 @@ export default function CreatePrizeDrawPage() {
         </FormSection>
 
         <div className="form-actions">
-          <Button type="submit">{t('prizeDraw.submit')}</Button>
+          <Button type="submit" disabled={isLoading}>{t('prizeDraw.submit')}</Button>
           <Button variant="ghost" onClick={reset}>
             {t('common.cancel')}
           </Button>

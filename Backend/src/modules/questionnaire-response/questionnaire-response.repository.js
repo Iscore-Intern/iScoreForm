@@ -38,3 +38,12 @@ export async function find(filter, page, limit) {
 export async function findById(id) {
   return QuestionnaireResponse.findById(id).lean();
 }
+
+/**
+ * Deletes a response by ID.
+ * @param {string} id
+ * @returns {Promise<import('mongoose').Document|null>}
+ */
+export async function deleteById(id) {
+  return QuestionnaireResponse.findByIdAndDelete(id);
+}
