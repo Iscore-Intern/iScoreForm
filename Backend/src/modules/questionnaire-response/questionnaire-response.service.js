@@ -162,28 +162,69 @@ export async function getFileStream(filePath) {
 
 /**
  * Downloads all PDF files for a questionnaire as a ZIP.
+ * @param {string} questionnaireId
+ * @param {import('express').Response} res
+ * @throws {ApiError} 404 if the form is unknown, or if there is nothing to archive.
  */
 export async function downloadAllFiles(questionnaireId, res) {
-  const filter = { questionnaireId };
-  // Get all responses
-  const { items } = await responseRepo.find(filter, 1, 10000);
-  
-  res.setHeader('Content-Type', 'application/zip');
-  res.setHeader('Content-Disposition', `attachment; filename="all_responses_${questionnaireId}.zip"`);
-  
-  const archive = new ZipArchive({ zlib: { level: 9 } });
-  archive.pipe(res);
-  
+  const questionnaire = await questionnaireRepo.findById(questionnaireId);
+  if (!questionnaire) {
+    throw ApiError.notFound('Questionnaire not found');
+  }
+
+  const { items } = await responseRepo.find({ questionnaireId }, 1, 10000);
+
+  // Work out what can actually be archived *before* touching the response.
+  // Once headers are sent an error can only produce a corrupt download, so an
+  // empty result has to be reported as JSON while we still can.
+  const present = [];
+  const missing = [];
+  const usedNames = new Set();
+
   for (const response of items) {
-    for (const r of response.responses) {
-      if (r.type === 'file' && r.answer && r.answer.path) {
-        if (fs.existsSync(r.answer.path)) {
-          // Add the file to the zip with the stored name (which is now the employeeId)
-          archive.file(r.answer.path, { name: r.answer.storedName });
-        }
+    for (const item of response.responses) {
+      if (item.type !== 'file' || !item.answer?.path) continue;
+
+      if (!fs.existsSync(item.answer.path)) {
+        missing.push(item.answer.storedName || item.answer.originalName);
+        continue;
       }
+
+      // Two responses from the same employee would otherwise collide inside
+      // the archive and silently overwrite each other.
+      let name = item.answer.storedName || item.answer.originalName;
+      if (usedNames.has(name)) {
+        const ext = path.extname(name);
+        name = `${path.basename(name, ext)}_${response._id}${ext}`;
+      }
+      usedNames.add(name);
+      present.push({ path: item.answer.path, name });
     }
   }
-  
+
+  if (present.length === 0) {
+    if (missing.length > 0) {
+      throw ApiError.notFound(
+        `${missing.length} file(s) were uploaded to this form but are no longer stored on the server, ` +
+          'so there is nothing to download.',
+      );
+    }
+    throw ApiError.notFound('No files have been uploaded to this form yet');
+  }
+
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', `attachment; filename="all_responses_${questionnaireId}.zip"`);
+  if (missing.length > 0) {
+    // Surfaced as a header so a partial archive is not mistaken for a full one.
+    res.setHeader('X-Missing-Files', String(missing.length));
+  }
+
+  const archive = new ZipArchive({ zlib: { level: 9 } });
+  archive.pipe(res);
+
+  for (const file of present) {
+    archive.file(file.path, { name: file.name });
+  }
+
   await archive.finalize();
 }

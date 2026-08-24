@@ -213,23 +213,22 @@ export default function CreateQuestionnairePage() {
           <div className="form-field">
             <label className="form-field__label">Banner Image (Optional)</label>
             <p className="form-field__hint">Max 2MB. JPG, PNG, WebP.</p>
-            <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', marginTop: '0.5rem' }}>
-              <input 
-                type="file" 
-                accept="image/jpeg,image/png,image/webp" 
+            <div className="file-field">
+              <input
+                className="file-field__input"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
                 ref={fileInputRef}
                 onChange={(e) => setBannerFile(e.target.files[0])}
-                style={{ display: 'block' }}
               />
               {bannerFile && (
-                <Button 
-                  type="button" 
-                  variant="danger-ghost" 
+                <Button
+                  type="button"
+                  variant="danger-ghost"
                   onClick={() => {
                     setBannerFile(null);
                     if (fileInputRef.current) fileInputRef.current.value = '';
                   }}
-                  style={{ padding: '0.25rem 0.5rem', fontSize: '0.875rem' }}
                 >
                   Clear
                 </Button>

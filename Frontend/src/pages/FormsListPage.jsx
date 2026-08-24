@@ -94,6 +94,14 @@ export default function FormsListPage() {
                       >
                         Survey Dashboard
                       </Button>
+                    ) : form.formType === 'prizeDraw' ? (
+                      <Button
+                        variant="ghost"
+                        onClick={() => navigate(`/prize-dashboard/${form._id}`)}
+                        style={{ padding: '0.25rem 0.5rem' }}
+                      >
+                        {t('formsList.viewEntries')}
+                      </Button>
                     ) : (
                       <Button 
                         variant="ghost" 

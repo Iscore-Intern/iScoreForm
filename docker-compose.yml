@@ -25,6 +25,12 @@ services:
       MONGODB_URI: mongodb://mongodb:27017/iscoreform
       CORS_ORIGIN: http://localhost:5173
       NODE_ENV: development
+    volumes:
+      # Uploaded banners and response PDFs must outlive the container: without
+      # this, every rebuild wipes them while their database records survive,
+      # leaving downloads pointing at files that are no longer there.
+      - uploads_data:/app/uploads
 
 volumes:
   mongo_data:
+  uploads_data:

@@ -10,6 +10,15 @@ export const createQuestionnaire = (payload) => {
 };
 
 /**
+ * Lists questionnaires (used to pick the one that gates a prize draw).
+ * @param {Object} params - { page, limit, status }
+ * @returns {Promise<Object>}
+ */
+export const listQuestionnaires = (params) => {
+  return axiosClient.get('/questionnaires', { params });
+};
+
+/**
  * Gets a single questionnaire by ID.
  * @param {string} id 
  * @returns {Promise<Object>}

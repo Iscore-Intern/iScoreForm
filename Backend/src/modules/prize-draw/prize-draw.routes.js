@@ -15,6 +15,12 @@ router.post('/', validateRequest(createPrizeDrawSchema), asyncHandler(controller
 router.get('/', asyncHandler(controller.list));
 router.get('/:id', asyncHandler(controller.getById));
 router.put('/:id', validateRequest(updatePrizeDrawSchema), asyncHandler(controller.update));
+
+// Spinning the wheel. The winner is decided here so the result is recorded
+// before the animation runs; reset is what unlocks a completed draw.
+router.get('/:id/wheel', asyncHandler(controller.wheel));
+router.post('/:id/draw', asyncHandler(controller.draw));
+router.post('/:id/draw/reset', asyncHandler(controller.resetDraw));
 router.delete('/:id', asyncHandler(controller.remove));
 
 export default router;

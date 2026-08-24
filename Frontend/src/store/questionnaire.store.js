@@ -3,6 +3,7 @@ import * as api from '../api/questionnaire.api';
 
 export const useQuestionnaireStore = create((set) => ({
   activeItem: null,
+  questionnairesData: null,
   responsesData: null,
   isLoading: false,
   error: null,
@@ -16,6 +17,18 @@ export const useQuestionnaireStore = create((set) => ({
     try {
       const data = await api.getQuestionnaireById(id);
       set({ activeItem: data, isLoading: false });
+      return data;
+    } catch (error) {
+      set({ error: error.message, isLoading: false });
+      throw error;
+    }
+  },
+
+  listQuestionnaires: async (params) => {
+    set({ isLoading: true, error: null });
+    try {
+      const data = await api.listQuestionnaires(params);
+      set({ questionnairesData: data, isLoading: false });
       return data;
     } catch (error) {
       set({ error: error.message, isLoading: false });
