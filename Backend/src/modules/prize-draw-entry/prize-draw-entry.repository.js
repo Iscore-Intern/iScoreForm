@@ -1,0 +1,56 @@
+/**
+ * Prize Draw Entry repository — database-only layer.
+ * @module modules/prize-draw-entry/prize-draw-entry.repository
+ */
+
+import PrizeDrawEntry from './prize-draw-entry.model.js';
+
+/**
+ * Escapes regex metacharacters so a search term is matched literally.
+ * @param {string} value
+ * @returns {string}
+ */
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Creates a new entry document.
+ * @param {object} data
+ * @returns {Promise<import('mongoose').Document>}
+ */
+export async function create(data) {
+  return PrizeDrawEntry.create(data);
+}
+
+/**
+ * Finds an existing entry for an employee in a given draw.
+ * @param {string} prizeDrawId
+ * @param {string} employeeId
+ * @returns {Promise<object|null>}
+ */
+export async function findByEmployeeId(prizeDrawId, employeeId) {
+  return PrizeDrawEntry.findOne({ prizeDrawId, employeeId }).lean();
+}
+
+/**
+ * Lists entries for a specific prize draw with pagination.
+ * @param {string} prizeDrawId
+ * @param {number} page
+ * @param {number} limit
+ * @param {string} [search] - Matches name or employee ID, case-insensitively.
+ * @returns {Promise<{ items: Array, total: number }>}
+ */
+export async function findByPrizeDrawId(prizeDrawId, page, limit, search) {
+  const skip = (page - 1) * limit;
+  const filter = { prizeDrawId };
+  if (search) {
+    const pattern = new RegExp(escapeRegExp(search), 'i');
+    filter.$or = [{ name: pattern }, { employeeId: pattern }];
+  }
+  const [items, total] = await Promise.all([
+    PrizeDrawEntry.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+    PrizeDrawEntry.countDocuments(filter),
+  ]);
+  return { items, total };
+}

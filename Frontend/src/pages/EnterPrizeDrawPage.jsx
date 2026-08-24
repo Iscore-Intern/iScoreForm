@@ -2,22 +2,33 @@ import { useEffect, useRef, useState } from 'react';
 import Button from '../components/form/Button';
 import Checkbox from '../components/form/Checkbox';
 import FormSection from '../components/form/FormSection';
+import QuestionField from '../components/form/QuestionField';
 import TextField from '../components/form/TextField';
 import PageShell from '../components/layout/PageShell';
 import { useLanguage } from '../i18n/LanguageContext';
+import { usePrizeDrawStore } from '../store/prizeDraw.store';
+import InvalidLinkPage from './InvalidLinkPage';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const today = () => new Date().toISOString().slice(0, 10);
 
-const emptyEntry = () => ({ name: '', email: '', phone: '', consent: false });
+const emptyEntry = () => ({ name: '', employeeId: '', email: '', phone: '', consent: false });
 
-export default function EnterPrizeDrawPage({ form }) {
+export default function EnterPrizeDrawPage({ id }) {
   const { t } = useLanguage();
   const [values, setValues] = useState(emptyEntry);
+  const [answers, setAnswers] = useState({});
   const [errors, setErrors] = useState({});
   const [done, setDone] = useState(false);
   const firstInvalidRef = useRef(null);
   const shouldFocus = useRef(false);
+
+  const { activeItem: form, isLoading, error: storeError, fetchPrizeDrawById, submitEntry, clearError } = usePrizeDrawStore();
+
+  useEffect(() => {
+    fetchPrizeDrawById(id);
+    return () => clearError();
+  }, [id, fetchPrizeDrawById, clearError]);
 
   useEffect(() => {
     if (shouldFocus.current && firstInvalidRef.current) {
@@ -29,14 +40,48 @@ export default function EnterPrizeDrawPage({ form }) {
   const setField = (field) => (event) =>
     setValues((current) => ({ ...current, [field]: event.target.value }));
 
-  const handleSubmit = (event) => {
+  const setAnswer = (questionId, value) =>
+    setAnswers((current) => ({ ...current, [questionId]: value }));
+
+  // Populated only when the creator gated this draw behind a questionnaire.
+  const questions = form?.questionnaire?.questions || [];
+
+  const handleSubmit = async (event) => {
     event.preventDefault();
+    if (!form) return;
+    
     const nextErrors = {};
 
     if (!values.name.trim()) nextErrors.name = t('validation.nameRequired');
+    if (!values.employeeId.trim()) nextErrors.employeeId = t('validation.employeeIdRequired');
     if (!values.email.trim()) nextErrors.email = t('validation.emailRequired');
     else if (!EMAIL_PATTERN.test(values.email.trim())) nextErrors.email = t('validation.emailInvalid');
     if (!values.consent) nextErrors.consent = t('validation.consentRequired');
+
+    // Gated draws carry the questionnaire on this same screen.
+    questions.forEach((question) => {
+      const answer = answers[question._id];
+      const isFile = question.type === 'file';
+      const blank = isFile
+        ? !answer
+        : typeof answer === 'string'
+          ? !answer.trim()
+          : answer === undefined || answer === null;
+
+      if (question.isRequired && blank) {
+        if (question.type === 'multipleChoice') nextErrors[question._id] = t('validation.chooseOption');
+        else if (question.type === 'rating') nextErrors[question._id] = t('validation.chooseRating');
+        else nextErrors[question._id] = t('validation.answerRequired');
+      }
+
+      if (!blank && question.type === 'email' && !EMAIL_PATTERN.test(String(answer).trim())) {
+        nextErrors[question._id] = t('validation.emailInvalid');
+      }
+
+      if (!blank && isFile && answer.type !== 'application/pdf') {
+        nextErrors[question._id] = t('validation.pdfOnly');
+      }
+    });
 
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) {
@@ -44,27 +89,57 @@ export default function EnterPrizeDrawPage({ form }) {
       return;
     }
 
-    console.log('Prize draw entry', {
-      draw: form.title,
-      name: values.name.trim(),
-      email: values.email.trim(),
-      phone: values.phone.trim() || null,
-    });
-    setDone(true);
+    const payload = new FormData();
+    payload.append('name', values.name.trim());
+    payload.append('employeeId', values.employeeId.trim());
+    payload.append('email', values.email.trim());
+    if (values.phone.trim()) payload.append('phone', values.phone.trim());
+    payload.append('consent', values.consent);
+
+    if (questions.length) {
+      const responses = questions.map((question) => {
+        const answer = answers[question._id];
+        if (question.type === 'file') {
+          if (answer) payload.append(`file_${question._id}`, answer);
+          return { question: question.text, type: question.type, answer: null };
+        }
+        return {
+          question: question.text,
+          type: question.type,
+          answer: typeof answer === 'string' ? answer.trim() : answer,
+        };
+      });
+      payload.append('responses', JSON.stringify(responses));
+    }
+
+    try {
+      await submitEntry(id, payload);
+      setDone(true);
+    } catch (err) {
+      // Store handles error
+    }
   };
+
+  if (isLoading && !form) {
+    return <PageShell title="Loading..."><p>Loading form...</p></PageShell>;
+  }
+
+  if (!form) {
+    return <InvalidLinkPage />;
+  }
 
   // The draw only accepts entries inside its own window.
   const now = today();
-  if (now < form.startDate || now > form.endDate) {
-    const before = now < form.startDate;
+  if (now < form.startDate.slice(0,10) || now >= form.endDate.slice(0,10)) {
+    const before = now < form.startDate.slice(0,10);
     return (
       <PageShell title={form.title}>
         <div className="notice">
           <h2 className="notice__title">{t('respond.notOpenTitle')}</h2>
           <p className="notice__body">
             {before
-              ? t('respond.notOpenBefore', { date: form.startDate })
-              : t('respond.notOpenAfter', { date: form.endDate })}
+              ? t('respond.notOpenBefore', { date: new Date(form.startDate).toLocaleDateString() })
+              : t('respond.notOpenAfter', { date: new Date(form.endDate).toLocaleDateString() })}
           </p>
         </div>
       </PageShell>
@@ -83,7 +158,10 @@ export default function EnterPrizeDrawPage({ form }) {
     );
   }
 
-  const firstErrorField = ['name', 'email', 'consent'].find((field) => errors[field]);
+  const firstErrorField = ['name', 'employeeId', 'email', 'consent'].find((field) => errors[field]);
+  const firstInvalidQuestionId = firstErrorField
+    ? undefined
+    : questions.find((question) => errors[question._id])?._id;
 
   return (
     <PageShell title={form.title} subtitle={form.description || undefined}>
@@ -91,10 +169,11 @@ export default function EnterPrizeDrawPage({ form }) {
         {Object.keys(errors).length > 0 && (
           <div className="form-alert" role="alert">{t('validation.formHasErrors')}</div>
         )}
+        {storeError && <div className="form-alert" role="alert">{storeError}</div>}
 
         <FormSection title={t('respond.prizeLabel')} icon="gift">
           <p className="prize-callout">{form.prizeDetails}</p>
-          <p className="prize-callout__meta">{t('respond.closesOn', { date: form.endDate })}</p>
+          <p className="prize-callout__meta">{t('respond.closesOn', { date: new Date(form.endDate).toLocaleDateString() })}</p>
         </FormSection>
 
         <FormSection title={t('respond.yourDetails')} icon="document">
@@ -107,6 +186,17 @@ export default function EnterPrizeDrawPage({ form }) {
             value={values.name}
             error={errors.name}
             onChange={setField('name')}
+            dir="auto"
+          />
+          <TextField
+            ref={firstErrorField === 'employeeId' ? firstInvalidRef : undefined}
+            label={t('respond.employeeId')}
+            placeholder={t('respond.employeeIdPlaceholder')}
+            maxLength={60}
+            value={values.employeeId}
+            error={errors.employeeId}
+            onChange={setField('employeeId')}
+            dir="auto"
           />
           <TextField
             ref={firstErrorField === 'email' ? firstInvalidRef : undefined}
@@ -137,8 +227,33 @@ export default function EnterPrizeDrawPage({ form }) {
           />
         </FormSection>
 
+        {questions.length > 0 && (
+          <FormSection
+            title={form.questionnaire.title}
+            description={form.questionnaire.description || t('respond.questionnaireGateHint')}
+            icon="list"
+          >
+            {questions.map((question, index) => (
+              <div key={question._id} className="gated-question">
+                <p className="respond__counter">
+                  {t('respond.questionOf', { number: index + 1, total: questions.length })}
+                </p>
+                <QuestionField
+                  question={question}
+                  error={errors[question._id]}
+                  value={answers[question._id]}
+                  onChange={(value) => setAnswer(question._id, value)}
+                  inputRef={question._id === firstInvalidQuestionId ? firstInvalidRef : undefined}
+                />
+              </div>
+            ))}
+          </FormSection>
+        )}
+
         <div className="form-actions">
-          <Button type="submit">{t('respond.enterSubmit')}</Button>
+          <Button type="submit" disabled={isLoading}>
+            {isLoading ? t('respond.entering') : t('respond.enterSubmit')}
+          </Button>
         </div>
       </form>
     </PageShell>

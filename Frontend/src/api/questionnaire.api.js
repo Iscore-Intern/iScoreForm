@@ -1,0 +1,58 @@
+import axiosClient from './axiosClient';
+
+/**
+ * Creates a new questionnaire.
+ * @param {Object} payload 
+ * @returns {Promise<Object>}
+ */
+export const createQuestionnaire = (payload) => {
+  return axiosClient.post('/questionnaires', payload);
+};
+
+/**
+ * Lists questionnaires (used to pick the one that gates a prize draw).
+ * @param {Object} params - { page, limit, status }
+ * @returns {Promise<Object>}
+ */
+export const listQuestionnaires = (params) => {
+  return axiosClient.get('/questionnaires', { params });
+};
+
+/**
+ * Gets a single questionnaire by ID.
+ * @param {string} id 
+ * @returns {Promise<Object>}
+ */
+export const getQuestionnaireById = (id) => {
+  return axiosClient.get(`/questionnaires/${id}`);
+};
+
+/**
+ * Submits a response to a questionnaire.
+ * @param {string} id - Questionnaire ID
+ * @param {Object} payload - { responses: [{ question, type, answer }] } or FormData
+ * @returns {Promise<Object>}
+ */
+export const submitQuestionnaireResponse = (id, payload) => {
+  return axiosClient.post(`/questionnaires/${id}/responses`, payload);
+};
+
+/**
+ * Uploads a banner image for a questionnaire.
+ * @param {string} id
+ * @param {FormData} formData - Contains the 'banner' file
+ * @returns {Promise<Object>}
+ */
+export const uploadQuestionnaireBanner = (id, formData) => {
+  return axiosClient.post(`/questionnaires/${id}/banner`, formData);
+};
+
+/**
+ * Lists responses for a questionnaire (paginated/filtered).
+ * @param {string} id 
+ * @param {Object} params - { page, limit, employeeId, fileName }
+ * @returns {Promise<Object>}
+ */
+export const listQuestionnaireResponses = (id, params) => {
+  return axiosClient.get(`/questionnaires/${id}/responses`, { params });
+};

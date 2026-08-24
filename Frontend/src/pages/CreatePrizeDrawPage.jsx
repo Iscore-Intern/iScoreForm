@@ -8,25 +8,44 @@ import TextField from '../components/form/TextField';
 import PageShell from '../components/layout/PageShell';
 import ShareLink from '../components/ShareLink';
 import { useLanguage } from '../i18n/LanguageContext';
-import { buildFormUrl, encodePrizeDraw } from '../utils/formLink';
+import { buildFormUrl } from '../utils/formLink';
 import { DESCRIPTION_MAX, TITLE_MAX, hasErrors, validatePrizeDraw } from '../utils/validation';
+import { usePrizeDrawStore } from '../store/prizeDraw.store';
+import { useQuestionnaireStore } from '../store/questionnaire.store';
 
 const emptyForm = () => ({
   title: '',
   description: '',
   prizeDetails: '',
   entryMethod: 'automatic',
+  questionnaireId: '',
+  winnerCount: '1',
   startDate: '',
   endDate: '',
 });
 
-export default function CreatePrizeDrawPage({ onNavigate }) {
+import { useNavigate } from 'react-router-dom';
+
+export default function CreatePrizeDrawPage() {
+  const navigate = useNavigate();
   const { t } = useLanguage();
   const [values, setValues] = useState(emptyForm);
   const [errors, setErrors] = useState({});
   const [saved, setSaved] = useState(null);
   const firstInvalidRef = useRef(null);
   const shouldFocus = useRef(false);
+
+  const { createPrizeDraw, isLoading, error: storeError, clearError } = usePrizeDrawStore();
+  const { questionnairesData, listQuestionnaires } = useQuestionnaireStore();
+
+  const requiresQuestionnaire = values.entryMethod === 'questionnaire';
+
+  // The picker only has to be populated once the creator gates the draw.
+  useEffect(() => {
+    if (requiresQuestionnaire && !questionnairesData) {
+      listQuestionnaires({ page: 1, limit: 100 }).catch(() => {});
+    }
+  }, [requiresQuestionnaire, questionnairesData, listQuestionnaires]);
 
   useEffect(() => {
     if (shouldFocus.current && firstInvalidRef.current) {
@@ -39,8 +58,9 @@ export default function CreatePrizeDrawPage({ onNavigate }) {
     setValues((current) => ({ ...current, [field]: event.target.value }));
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
+    clearError();
     const nextErrors = validatePrizeDraw(values, t);
     setErrors(nextErrors);
 
@@ -54,34 +74,41 @@ export default function CreatePrizeDrawPage({ onNavigate }) {
       description: values.description.trim(),
       prizeDetails: values.prizeDetails.trim(),
       entryMethod: values.entryMethod,
+      questionnaireId: requiresQuestionnaire ? values.questionnaireId : null,
+      winnerCount: Number(values.winnerCount),
       startDate: values.startDate,
       endDate: values.endDate,
     };
 
-    console.log('Prize draw payload', payload);
-    setSaved(payload);
+    try {
+      const data = await createPrizeDraw(payload);
+      setSaved(data);
+    } catch (err) {
+      // Store handles error state
+    }
   };
 
   const reset = () => {
     setValues(emptyForm());
     setErrors({});
     setSaved(null);
+    clearError();
   };
 
   if (saved) {
     return (
-      <PageShell title={t('prizeDraw.pageTitle')} activePage="prizeDraw" onNavigate={onNavigate}>
+      <PageShell title={t('prizeDraw.pageTitle')} showToggle>
         <div className="success">
           <div className="success__badge" aria-hidden="true">✓</div>
           <h2 className="success__title">{t('prizeDraw.successTitle')}</h2>
           <p className="success__body">
             {t('prizeDraw.successBody', {
               title: saved.title,
-              start: saved.startDate,
-              end: saved.endDate,
+              start: new Date(saved.startDate).toLocaleDateString(),
+              end: new Date(saved.endDate).toLocaleDateString(),
             })}
           </p>
-          <ShareLink url={buildFormUrl(encodePrizeDraw(saved))} />
+          <ShareLink url={buildFormUrl(saved._id, 'prizeDraw')} />
           <Button onClick={reset}>{t('common.createAnother')}</Button>
         </div>
       </PageShell>
@@ -90,11 +117,25 @@ export default function CreatePrizeDrawPage({ onNavigate }) {
 
   const entryMethods = [
     { value: 'automatic', label: t('prizeDraw.methods.automatic') },
-    { value: 'manual', label: t('prizeDraw.methods.manual') },
     { value: 'questionnaire', label: t('prizeDraw.methods.questionnaire') },
   ];
 
-  const firstErrorField = ['title', 'prizeDetails', 'startDate', 'endDate'].find(
+  const questionnaireOptions = [
+    { value: '', label: t('prizeDraw.chooseQuestionnairePlaceholder') },
+    ...(questionnairesData?.items || []).map((questionnaire) => ({
+      value: questionnaire._id,
+      label: questionnaire.title,
+    })),
+  ];
+
+  const firstErrorField = [
+    'title',
+    'prizeDetails',
+    'winnerCount',
+    'questionnaireId',
+    'startDate',
+    'endDate',
+  ].find(
     (field) => errors[field],
   );
 
@@ -102,11 +143,11 @@ export default function CreatePrizeDrawPage({ onNavigate }) {
     <PageShell
       title={t('prizeDraw.pageTitle')}
       subtitle={t('prizeDraw.pageSubtitle')}
-      activePage="prizeDraw"
-      onNavigate={onNavigate}
+      showToggle
     >
       <form onSubmit={handleSubmit} noValidate>
         {hasErrors(errors) && <div className="form-alert" role="alert">{t('validation.formHasErrors')}</div>}
+        {storeError && <div className="form-alert" role="alert">{storeError}</div>}
 
         <FormSection title={t('prizeDraw.basicSection')} icon="document">
           <TextField
@@ -139,12 +180,35 @@ export default function CreatePrizeDrawPage({ onNavigate }) {
             error={errors.prizeDetails}
             onChange={setField('prizeDetails')}
           />
+          <TextField
+            ref={firstErrorField === 'winnerCount' ? firstInvalidRef : undefined}
+            label={t('prizeDraw.winnerCount')}
+            hint={t('prizeDraw.winnerCountHint')}
+            type="number"
+            min="1"
+            max="50"
+            value={values.winnerCount}
+            error={errors.winnerCount}
+            onChange={setField('winnerCount')}
+          />
           <Select
             label={t('prizeDraw.entryMethod')}
+            hint={t('prizeDraw.entryMethodHint')}
             options={entryMethods}
             value={values.entryMethod}
             onChange={setField('entryMethod')}
           />
+          {requiresQuestionnaire && (
+            <Select
+              ref={firstErrorField === 'questionnaireId' ? firstInvalidRef : undefined}
+              label={t('prizeDraw.chooseQuestionnaire')}
+              hint={t('prizeDraw.chooseQuestionnaireHint')}
+              options={questionnaireOptions}
+              value={values.questionnaireId}
+              error={errors.questionnaireId}
+              onChange={setField('questionnaireId')}
+            />
+          )}
         </FormSection>
 
         <FormSection title={t('prizeDraw.scheduleSection')} icon="calendar">
@@ -165,7 +229,7 @@ export default function CreatePrizeDrawPage({ onNavigate }) {
         </FormSection>
 
         <div className="form-actions">
-          <Button type="submit">{t('prizeDraw.submit')}</Button>
+          <Button type="submit" disabled={isLoading}>{t('prizeDraw.submit')}</Button>
           <Button variant="ghost" onClick={reset}>
             {t('common.cancel')}
           </Button>

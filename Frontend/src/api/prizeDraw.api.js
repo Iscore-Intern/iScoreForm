@@ -1,0 +1,68 @@
+import axiosClient from './axiosClient';
+
+/**
+ * Creates a new prize draw.
+ * @param {Object} payload 
+ * @returns {Promise<Object>}
+ */
+export const createPrizeDraw = (payload) => {
+  return axiosClient.post('/prize-draws', payload);
+};
+
+/**
+ * Gets a single prize draw by ID.
+ * @param {string} id 
+ * @returns {Promise<Object>}
+ */
+export const getPrizeDrawById = (id) => {
+  return axiosClient.get(`/prize-draws/${id}`);
+};
+
+/**
+ * Enters a prize draw.
+ * @param {string} id - Prize Draw ID
+ * @param {FormData} payload - name, employeeId, email, phone, consent, and
+ *   for questionnaire-gated draws a `responses` JSON field plus any files.
+ * @returns {Promise<Object>}
+ */
+export const submitPrizeDrawEntry = (id, payload) => {
+  return axiosClient.post(`/prize-draws/${id}/entries`, payload);
+};
+
+/**
+ * Lists the entries received by a prize draw (creator dashboard).
+ * @param {string} id - Prize Draw ID
+ * @param {Object} params - { page, limit, search }
+ * @returns {Promise<Object>}
+ */
+export const listPrizeDrawEntries = (id, params) => {
+  return axiosClient.get(`/prize-draws/${id}/entries`, { params });
+};
+
+/**
+ * Draws the next winner. The server decides the result and records it before
+ * returning, so the wheel is only ever animating a decision already made.
+ * @param {string} id - Prize Draw ID
+ * @returns {Promise<Object>} { winner, segments, winnerIndex, spinNumber, ... }
+ */
+export const drawPrizeDrawWinner = (id) => {
+  return axiosClient.post(`/prize-draws/${id}/draw`);
+};
+
+/**
+ * Clears every winner so the draw can be run again.
+ * @param {string} id - Prize Draw ID
+ * @returns {Promise<Object>}
+ */
+export const resetPrizeDrawWinners = (id) => {
+  return axiosClient.post(`/prize-draws/${id}/draw/reset`);
+};
+
+/**
+ * The names to show on the wheel before any spin has happened.
+ * @param {string} id - Prize Draw ID
+ * @returns {Promise<Object>} { segments, eligible, total }
+ */
+export const getPrizeDrawWheel = (id) => {
+  return axiosClient.get(`/prize-draws/${id}/wheel`);
+};
