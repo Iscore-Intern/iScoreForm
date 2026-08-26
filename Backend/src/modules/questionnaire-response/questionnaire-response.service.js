@@ -5,15 +5,28 @@
 
 import fs from 'fs';
 import path from 'path';
+import ExcelJS from 'exceljs';
 import ApiError from '../../utils/ApiError.js';
 import * as questionnaireRepo from '../questionnaire/questionnaire.repository.js';
 import * as responseRepo from './questionnaire-response.repository.js';
 import { ZipArchive } from 'archiver';
 
 /**
+ * Strips characters that are invalid in filenames and replaces spaces with underscores.
+ * @param {string} str
+ * @returns {string}
+ */
+function sanitizeFilenamePart(str) {
+  return str
+    .trim()
+    .replace(/[\s]+/g, '_')          // spaces → underscores
+    .replace(/[/\\:*?"<>|]/g, '');   // strip invalid filename chars
+}
+
+/**
  * Submits a response to a questionnaire.
  * @param {string} questionnaireId
- * @param {object} data - { employeeId, responses: [{ question, type, answer }] }
+ * @param {object} data - { employeeId, firstName, lastName, responses: [{ question, type, answer }] }
  * @param {Array} files - Uploaded files from multer
  * @returns {Promise<object>}
  */
@@ -37,6 +50,12 @@ export async function submitResponse(questionnaireId, data, files = []) {
       throw ApiError.badRequest('This questionnaire has ended and is no longer accepting responses.');
     }
   }
+
+  // Build the structured filename base: FirstName_LastName_EmployeeId
+  const safFirst = sanitizeFilenamePart(data.firstName);
+  const safLast = sanitizeFilenamePart(data.lastName);
+  const safEmpId = sanitizeFilenamePart(data.employeeId);
+  const filenameBase = `${safFirst}_${safLast}_${safEmpId}`;
 
   const responses = [];
   // Validate each question in the questionnaire
@@ -63,12 +82,24 @@ export async function submitResponse(questionnaireId, data, files = []) {
     if (question.type === 'file') {
       const file = files.find(f => f.fieldname === `file_${question._id}`);
       if (file) {
-        // Rename file to exactly the employee ID. 
         const ext = path.extname(file.originalname);
-        // We add question._id just in case there are multiple file uploads per form to prevent overwriting
+        // Append question._id if there are multiple file-type questions to avoid collisions
         const isMultiple = questionnaire.questions.filter(q => q.type === 'file').length > 1;
-        const storedName = isMultiple ? `${data.employeeId}_${question._id}${ext}` : `${data.employeeId}${ext}`;
-        const newPath = path.join(file.destination, storedName);
+        let storedName = isMultiple
+          ? `${filenameBase}_${question._id}${ext}`
+          : `${filenameBase}${ext}`;
+
+        // Versioning: if file already exists, append a timestamp to prevent data loss
+        let newPath = path.join(file.destination, storedName);
+        if (fs.existsSync(newPath)) {
+          const timestamp = Date.now();
+          const baseName = isMultiple
+            ? `${filenameBase}_${question._id}`
+            : filenameBase;
+          storedName = `${baseName}_${timestamp}${ext}`;
+          newPath = path.join(file.destination, storedName);
+        }
+
         fs.renameSync(file.path, newPath);
         
         item.answer = {
@@ -108,7 +139,13 @@ export async function submitResponse(questionnaireId, data, files = []) {
     }
   }
 
-  return responseRepo.create({ questionnaireId, employeeId: data.employeeId, responses });
+  return responseRepo.create({
+    questionnaireId,
+    employeeId: data.employeeId,
+    firstName: data.firstName,
+    lastName: data.lastName,
+    responses,
+  });
 }
 
 /**
@@ -227,4 +264,93 @@ export async function downloadAllFiles(questionnaireId, res) {
   }
 
   await archive.finalize();
+}
+
+/**
+ * Exports all responses for a questionnaire to an XLSX buffer.
+ * @param {string} questionnaireId
+ * @returns {Promise<{ buffer: Buffer, filename: string }>}
+ */
+export async function exportResponses(questionnaireId) {
+  const questionnaire = await questionnaireRepo.findById(questionnaireId);
+  if (!questionnaire) {
+    throw ApiError.notFound('Questionnaire not found');
+  }
+
+  // Fetch all responses (up to a large limit)
+  const { items } = await responseRepo.find({ questionnaireId }, 1, 50000);
+
+  if (items.length === 0) {
+    throw ApiError.notFound('No responses to export for this form');
+  }
+
+  // Build column definitions from the form's questions
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = 'iScore';
+  workbook.created = new Date();
+
+  const worksheet = workbook.addWorksheet('Responses');
+
+  // Fixed columns + dynamic question columns
+  const columns = [
+    { header: 'Employee ID', key: 'employeeId', width: 18 },
+    { header: 'First Name', key: 'firstName', width: 18 },
+    { header: 'Last Name', key: 'lastName', width: 18 },
+    { header: 'Submitted At', key: 'submittedAt', width: 22 },
+  ];
+
+  // Add a column per question using the question text as header
+  for (const question of questionnaire.questions) {
+    columns.push({
+      header: question.text,
+      key: `q_${question._id}`,
+      width: 30,
+    });
+  }
+
+  worksheet.columns = columns;
+
+  // Style the header row
+  worksheet.getRow(1).font = { bold: true };
+  worksheet.getRow(1).fill = {
+    type: 'pattern',
+    pattern: 'solid',
+    fgColor: { argb: 'FFE2E8F0' },
+  };
+
+  // Add data rows
+  for (const response of items) {
+    const row = {
+      employeeId: response.employeeId || '',
+      firstName: response.firstName || '',
+      lastName: response.lastName || '',
+      submittedAt: response.createdAt
+        ? new Date(response.createdAt).toLocaleString('en-US')
+        : '',
+    };
+
+    // Map each question answer
+    for (const question of questionnaire.questions) {
+      const answerItem = response.responses?.find(r => r.question === question.text);
+      if (!answerItem) {
+        row[`q_${question._id}`] = '';
+      } else if (answerItem.type === 'file' && answerItem.answer?.storedName) {
+        row[`q_${question._id}`] = answerItem.answer.storedName;
+      } else {
+        row[`q_${question._id}`] = answerItem.answer != null ? String(answerItem.answer) : '';
+      }
+    }
+
+    worksheet.addRow(row);
+  }
+
+  // Generate buffer
+  const buffer = await workbook.xlsx.writeBuffer();
+
+  // Build filename: iScore_{formTitle}_Responses_{date}.xlsx
+  const safeTitle = sanitizeFilenamePart(questionnaire.title).substring(0, 50);
+  const dateStr = new Date().toISOString().slice(0, 10);
+  const filename = `iScore_${safeTitle}_Responses_${dateStr}.xlsx`;
+
+  return { buffer: Buffer.from(buffer), filename };
 }
