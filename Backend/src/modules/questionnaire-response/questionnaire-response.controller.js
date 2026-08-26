@@ -49,3 +49,14 @@ export async function downloadFile(req, res) {
 export async function downloadAllFiles(req, res) {
   await responseService.downloadAllFiles(req.params.id, res);
 }
+
+/**
+ * GET /api/questionnaires/:id/responses/export
+ */
+export async function exportResponses(req, res) {
+  const { buffer, filename } = await responseService.exportResponses(req.params.id);
+
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.send(buffer);
+}

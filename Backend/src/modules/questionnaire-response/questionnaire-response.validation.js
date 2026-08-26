@@ -21,6 +21,12 @@ export const createResponseSchema = Joi.object({
   employeeId: Joi.string().trim().required().messages({
     'string.empty': 'Employee ID is required',
   }),
+  firstName: Joi.string().trim().required().messages({
+    'string.empty': 'First name is required',
+  }),
+  lastName: Joi.string().trim().required().messages({
+    'string.empty': 'Last name is required',
+  }),
   // Joi will automatically JSON parse a string into an array if the schema is array
   responses: Joi.array().items(responseItemSchema).min(1).required().messages({
     'array.min': 'At least one response is required',

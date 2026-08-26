@@ -56,3 +56,15 @@ export const uploadQuestionnaireBanner = (id, formData) => {
 export const listQuestionnaireResponses = (id, params) => {
   return axiosClient.get(`/questionnaires/${id}/responses`, { params });
 };
+
+/**
+ * Exports all responses for a questionnaire as an XLSX file.
+ * Returns a Blob (responseType: 'blob' bypasses the JSON unwrapper).
+ * @param {string} id - Questionnaire ID
+ * @returns {Promise<Blob>}
+ */
+export const exportQuestionnaireResponses = (id) => {
+  return axiosClient.get(`/questionnaires/${id}/responses/export`, {
+    responseType: 'blob',
+  });
+};

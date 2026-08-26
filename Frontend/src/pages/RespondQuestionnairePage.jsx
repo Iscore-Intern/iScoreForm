@@ -13,6 +13,8 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export default function RespondQuestionnairePage({ id }) {
   const { t } = useLanguage();
   const [employeeId, setEmployeeId] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [answers, setAnswers] = useState({});
   const [errors, setErrors] = useState({});
   const [done, setDone] = useState(false);
@@ -45,6 +47,14 @@ export default function RespondQuestionnairePage({ id }) {
       nextErrors.employeeId = t('validation.employeeIdRequired') || 'Employee ID is required';
     }
 
+    if (!firstName.trim()) {
+      nextErrors.firstName = t('validation.firstNameRequired') || 'First name is required';
+    }
+
+    if (!lastName.trim()) {
+      nextErrors.lastName = t('validation.lastNameRequired') || 'Last name is required';
+    }
+
     form.questions.forEach((question) => {
       const answer = answers[question._id];
       const isFile = question.type === 'file';
@@ -74,6 +84,8 @@ export default function RespondQuestionnairePage({ id }) {
     // Build FormData payload
     const formData = new FormData();
     formData.append('employeeId', employeeId.trim());
+    formData.append('firstName', firstName.trim());
+    formData.append('lastName', lastName.trim());
     
     const responsesPayload = form.questions.map((question) => {
       const answer = answers[question._id];
@@ -133,7 +145,8 @@ export default function RespondQuestionnairePage({ id }) {
     );
   }
 
-  const firstInvalidId = form.questions.find((question) => errors[question._id])?._id;
+  // Determine which field should get focus on error
+  const firstErrorKey = Object.keys(errors)[0];
 
   return (
     <PageShell title={form.title} subtitle={form.description || undefined}>
@@ -153,13 +166,31 @@ export default function RespondQuestionnairePage({ id }) {
         )}
         {storeError && <div className="form-alert" role="alert">{storeError}</div>}
 
-        <FormSection title="Your Details">
+        <FormSection title={t('respond.yourDetails') || 'Your Details'}>
           <TextField
-            ref={errors.employeeId ? firstInvalidRef : undefined}
-            label="Employee ID *"
+            ref={firstErrorKey === 'employeeId' ? firstInvalidRef : undefined}
+            label={`${t('respond.employeeId') || 'Employee ID'} *`}
             value={employeeId}
             error={errors.employeeId}
             onChange={(e) => setEmployeeId(e.target.value)}
+            dir="auto"
+          />
+          <TextField
+            ref={firstErrorKey === 'firstName' ? firstInvalidRef : undefined}
+            label={`${t('respond.firstName') || 'First Name'} *`}
+            placeholder={t('respond.firstNamePlaceholder') || 'Enter your first name'}
+            value={firstName}
+            error={errors.firstName}
+            onChange={(e) => setFirstName(e.target.value)}
+            dir="auto"
+          />
+          <TextField
+            ref={firstErrorKey === 'lastName' ? firstInvalidRef : undefined}
+            label={`${t('respond.lastName') || 'Last Name'} *`}
+            placeholder={t('respond.lastNamePlaceholder') || 'Enter your last name'}
+            value={lastName}
+            error={errors.lastName}
+            onChange={(e) => setLastName(e.target.value)}
             dir="auto"
           />
         </FormSection>
@@ -174,7 +205,7 @@ export default function RespondQuestionnairePage({ id }) {
               error={errors[question._id]}
               value={answers[question._id]}
               onChange={(val) => setAnswer(question._id, val)}
-              inputRef={question._id === firstInvalidId ? firstInvalidRef : undefined}
+              inputRef={question._id === firstErrorKey ? firstInvalidRef : undefined}
             />
           </FormSection>
         ))}

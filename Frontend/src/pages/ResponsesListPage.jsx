@@ -5,6 +5,7 @@ import PageShell from '../components/layout/PageShell';
 import { useQuestionnaireStore } from '../store/questionnaire.store';
 import { useLanguage } from '../i18n/LanguageContext';
 import axiosClient from '../api/axiosClient';
+import { exportQuestionnaireResponses } from '../api/questionnaire.api';
 import { useParams, useNavigate } from 'react-router-dom';
 
 export default function ResponsesListPage() {
@@ -16,6 +17,7 @@ export default function ResponsesListPage() {
   const [fileName, setFileName] = useState('');
   const [appliedEmployeeId, setAppliedEmployeeId] = useState('');
   const [appliedFileName, setAppliedFileName] = useState('');
+  const [isExporting, setIsExporting] = useState(false);
   
   const { activeItem: form, responsesData, isLoading, error, fetchQuestionnaireById, listResponses } = useQuestionnaireStore();
 
@@ -42,6 +44,27 @@ export default function ResponsesListPage() {
     setPage(1);
   };
 
+  const handleExportExcel = async () => {
+    setIsExporting(true);
+    try {
+      const blob = await exportQuestionnaireResponses(id);
+      const blobUrl = window.URL.createObjectURL(new Blob([blob], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      }));
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.setAttribute('download', `iScore_${form?.title || 'Responses'}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      document.body.appendChild(link);
+      link.click();
+      link.parentNode.removeChild(link);
+      window.URL.revokeObjectURL(blobUrl);
+    } catch (err) {
+      alert(err.message || 'Failed to export responses');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   if (isLoading && !responsesData) {
     return <PageShell title="Loading Responses..."><p>Loading...</p></PageShell>;
   }
@@ -54,31 +77,40 @@ export default function ResponsesListPage() {
     <PageShell 
       title={`Responses: ${form?.title || 'Loading...'}`} 
     >
-      <div style={{ marginBottom: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ marginBottom: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
         <Button variant="ghost" onClick={() => navigate('/')}>
           &larr; Back to My Forms
         </Button>
-        <Button 
-          variant="secondary"
-          onClick={async () => {
-            try {
-              const url = `/questionnaires/${id}/responses/files/download-all`;
-              const res = await axiosClient.get(url, { responseType: 'blob' });
-              const blobUrl = window.URL.createObjectURL(new Blob([res], { type: 'application/zip' }));
-              const link = document.createElement('a');
-              link.href = blobUrl;
-              link.setAttribute('download', `all_responses_${id}.zip`);
-              document.body.appendChild(link);
-              link.click();
-              link.parentNode.removeChild(link);
-              window.URL.revokeObjectURL(blobUrl);
-            } catch (err) {
-              alert(err.message);
-            }
-          }}
-        >
-          Download All Files (ZIP)
-        </Button>
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <Button 
+            variant="primary"
+            disabled={isExporting}
+            onClick={handleExportExcel}
+          >
+            {isExporting ? 'Exporting...' : (t('formsList.exportExcel') || '📊 Export to Excel')}
+          </Button>
+          <Button 
+            variant="secondary"
+            onClick={async () => {
+              try {
+                const url = `/questionnaires/${id}/responses/files/download-all`;
+                const res = await axiosClient.get(url, { responseType: 'blob' });
+                const blobUrl = window.URL.createObjectURL(new Blob([res], { type: 'application/zip' }));
+                const link = document.createElement('a');
+                link.href = blobUrl;
+                link.setAttribute('download', `all_responses_${id}.zip`);
+                document.body.appendChild(link);
+                link.click();
+                link.parentNode.removeChild(link);
+                window.URL.revokeObjectURL(blobUrl);
+              } catch (err) {
+                alert(err.message);
+              }
+            }}
+          >
+            Download All Files (ZIP)
+          </Button>
+        </div>
       </div>
       <div className="responses-filters" style={{ marginBottom: '2rem', padding: '1rem', background: '#f5f5f5', borderRadius: '8px' }}>
         <form onSubmit={handleFilter} style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end' }}>
@@ -108,6 +140,8 @@ export default function ResponsesListPage() {
               <tr style={{ borderBottom: '2px solid #ddd' }}>
                 <th style={{ padding: '0.75rem' }}>Date</th>
                 <th style={{ padding: '0.75rem' }}>Employee ID</th>
+                <th style={{ padding: '0.75rem' }}>First Name</th>
+                <th style={{ padding: '0.75rem' }}>Last Name</th>
                 <th style={{ padding: '0.75rem' }}>Answers</th>
               </tr>
             </thead>
@@ -118,6 +152,8 @@ export default function ResponsesListPage() {
                     {new Date(response.createdAt).toLocaleDateString()}
                   </td>
                   <td style={{ padding: '0.75rem', verticalAlign: 'top' }}>{response.employeeId}</td>
+                  <td style={{ padding: '0.75rem', verticalAlign: 'top' }}>{response.firstName || '—'}</td>
+                  <td style={{ padding: '0.75rem', verticalAlign: 'top' }}>{response.lastName || '—'}</td>
                   <td style={{ padding: '0.75rem' }}>
                     <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
                       {response.responses.map((ans, i) => (

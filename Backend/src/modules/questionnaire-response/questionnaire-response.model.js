@@ -41,6 +41,16 @@ const questionnaireResponseSchema = new mongoose.Schema(
       required: [true, 'Employee ID is required'],
       index: true,
     },
+    firstName: {
+      type: String,
+      required: [true, 'First name is required'],
+      trim: true,
+    },
+    lastName: {
+      type: String,
+      required: [true, 'Last name is required'],
+      trim: true,
+    },
     responses: {
       type: [responseItemSchema],
       validate: {
