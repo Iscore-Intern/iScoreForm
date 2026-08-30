@@ -47,3 +47,23 @@ export const createEntrySchema = Joi.object({
   // Present only for questionnaire-gated draws.
   responses: Joi.array().items(responseItemSchema).optional(),
 });
+
+/** Schema for an administrator adding a prize draw entry manually. */
+export const createManualEntrySchema = Joi.object({
+  name: Joi.string().trim().max(120).required().messages({
+    'string.empty': 'Name is required',
+    'any.required': 'Name is required',
+    'string.max': 'Name cannot exceed 120 characters',
+  }),
+  employeeId: Joi.string().trim().max(60).allow('').optional().messages({
+    'string.max': 'Employee ID cannot exceed 60 characters',
+  }),
+  email: Joi.string().trim().max(160).email().allow('').optional().messages({
+    'string.email': 'Must be a valid email address',
+    'string.max': 'Email cannot exceed 160 characters',
+  }),
+  phone: Joi.string().trim().max(40).allow('').optional().messages({
+    'string.max': 'Phone cannot exceed 40 characters',
+  }),
+});
+

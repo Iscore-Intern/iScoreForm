@@ -189,6 +189,7 @@ export default function CreatePrizeDrawPage() {
 
   const entryMethods = [
     { value: 'automatic', label: t('prizeDraw.methods.automatic') },
+    { value: 'manual', label: t('prizeDraw.methods.manual') },
     { value: 'questionnaire', label: t('prizeDraw.methods.questionnaire') },
   ];
 

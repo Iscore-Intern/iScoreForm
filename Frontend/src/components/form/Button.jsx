@@ -1,7 +1,9 @@
-export default function Button({ variant = 'primary', type = 'button', children, ...buttonProps }) {
+export default function Button({ variant = 'primary', type = 'button', className = '', children, ...buttonProps }) {
+  const combinedClassName = `btn btn--${variant}${className ? ` ${className}` : ''}`;
   return (
-    <button {...buttonProps} type={type} className={`btn btn--${variant}`}>
+    <button {...buttonProps} type={type} className={combinedClassName}>
       {children}
     </button>
   );
 }
+
