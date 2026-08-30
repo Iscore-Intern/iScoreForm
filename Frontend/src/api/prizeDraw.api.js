@@ -19,6 +19,16 @@ export const getPrizeDrawById = (id) => {
 };
 
 /**
+ * Saves changes to an existing prize draw.
+ * @param {string} id
+ * @param {Object} payload - Only the fields being changed.
+ * @returns {Promise<Object>}
+ */
+export const updatePrizeDraw = (id, payload) => {
+  return axiosClient.put(`/prize-draws/${id}`, payload);
+};
+
+/**
  * Enters a prize draw.
  * @param {string} id - Prize Draw ID
  * @param {FormData} payload - name, employeeId, email, phone, consent, and
@@ -27,6 +37,19 @@ export const getPrizeDrawById = (id) => {
  */
 export const submitPrizeDrawEntry = (id, payload) => {
   return axiosClient.post(`/prize-draws/${id}/entries`, payload);
+};
+
+/**
+ * Checks whether an employee has already entered a draw, so the entrant is
+ * told before they fill the form in rather than after.
+ * @param {string} id - Prize Draw ID
+ * @param {string} employeeId
+ * @returns {Promise<{ hasEntered: boolean }>}
+ */
+export const checkPrizeDrawEntry = (id, employeeId) => {
+  return axiosClient.get(`/prize-draws/${id}/entries/check`, {
+    params: { employeeId },
+  });
 };
 
 /**

@@ -22,5 +22,6 @@ router.post(
   asyncHandler(controller.create),
 );
 router.get('/', asyncHandler(controller.list));
+router.get('/check', asyncHandler(controller.checkDuplicate));
 
 export default router;

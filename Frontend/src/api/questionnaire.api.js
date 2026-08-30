@@ -19,6 +19,16 @@ export const listQuestionnaires = (params) => {
 };
 
 /**
+ * Saves changes to an existing questionnaire.
+ * @param {string} id
+ * @param {Object} payload - Only the fields being changed.
+ * @returns {Promise<Object>}
+ */
+export const updateQuestionnaire = (id, payload) => {
+  return axiosClient.put(`/questionnaires/${id}`, payload);
+};
+
+/**
  * Gets a single questionnaire by ID.
  * @param {string} id 
  * @returns {Promise<Object>}
@@ -35,6 +45,19 @@ export const getQuestionnaireById = (id) => {
  */
 export const submitQuestionnaireResponse = (id, payload) => {
   return axiosClient.post(`/questionnaires/${id}/responses`, payload);
+};
+
+/**
+ * Checks whether an employee has already answered a questionnaire, so the
+ * responder is told before they fill the form in rather than after.
+ * @param {string} id - Questionnaire ID
+ * @param {string} employeeId
+ * @returns {Promise<{ hasResponded: boolean }>}
+ */
+export const checkQuestionnaireResponse = (id, employeeId) => {
+  return axiosClient.get(`/questionnaires/${id}/responses/check`, {
+    params: { employeeId },
+  });
 };
 
 /**

@@ -95,6 +95,13 @@ const prizeDrawSchema = new mongoose.Schema(
       type: [winnerSchema],
       default: [],
     },
+    // Set when the creator deletes the draw. It stays recoverable, and its
+    // entries stay readable, until the retention window runs out.
+    deletedAt: {
+      type: Date,
+      default: null,
+      index: true,
+    },
   },
   {
     timestamps: true,
@@ -102,6 +109,7 @@ const prizeDrawSchema = new mongoose.Schema(
 );
 
 prizeDrawSchema.index({ status: 1, startDate: 1 });
+prizeDrawSchema.index({ deletedAt: 1 });
 
 const PrizeDraw = mongoose.model('PrizeDraw', prizeDrawSchema);
 

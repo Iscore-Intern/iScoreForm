@@ -6,6 +6,7 @@ import TextArea from './TextArea';
 import TextField from './TextField';
 import Button from './Button';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { UPLOAD_ACCEPT_ATTR, MAX_UPLOAD_BYTES } from '../../utils/uploads';
 
 export default function QuestionField({ question, error, value, onChange, inputRef }) {
   const { t } = useLanguage();
@@ -88,10 +89,13 @@ export default function QuestionField({ question, error, value, onChange, inputR
     case 'file':
       return (
         <div className="form-field">
-          <label className="form-field__label">{common.label} (PDF Only)</label>
+          <label className="form-field__label">{common.label}</label>
+          <p className="form-field__hint">
+            {t('validation.fileTypesHint', { max: MAX_UPLOAD_BYTES / (1024 * 1024) })}
+          </p>
           <input
             type="file"
-            accept="application/pdf"
+            accept={UPLOAD_ACCEPT_ATTR}
             ref={inputRef}
             onChange={(event) => onChange(event.target.files[0])}
             style={{ 

@@ -23,6 +23,7 @@ router.post(
 );
 router.get('/', asyncHandler(controller.list));
 
+router.get('/check', asyncHandler(controller.checkDuplicate));
 router.get('/export', asyncHandler(controller.exportResponses));
 router.get('/files/download-all', asyncHandler(controller.downloadAllFiles));
 router.get('/:responseId/files/:fileId/download', asyncHandler(controller.downloadFile));

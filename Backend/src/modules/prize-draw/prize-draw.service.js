@@ -19,7 +19,7 @@ import * as prizeDrawRepo from './prize-draw.repository.js';
 async function assertQuestionnaireExists(questionnaireId) {
   const questionnaire = await questionnaireRepo.findById(questionnaireId);
   if (!questionnaire) {
-    throw ApiError.badRequest('The selected questionnaire does not exist');
+    throw ApiError.badRequest('The questionnaire you selected no longer exists. Please choose another.');
   }
 }
 
@@ -32,7 +32,7 @@ async function assertQuestionnaireExists(questionnaireId) {
 export async function createPrizeDraw(data) {
   // Business rule: endDate must be after startDate
   if (new Date(data.endDate) <= new Date(data.startDate)) {
-    throw ApiError.badRequest('End date must be after start date');
+    throw ApiError.badRequest('The end date must be after the start date.');
   }
 
   // Business rule: questionnaire-gated draws must point at a real questionnaire
@@ -54,7 +54,7 @@ export async function createPrizeDraw(data) {
 export async function getPrizeDrawById(id) {
   const draw = await prizeDrawRepo.findByIdWithQuestionnaire(id);
   if (!draw) {
-    throw ApiError.notFound('Prize draw not found');
+    throw ApiError.notFound('This prize draw could not be found. The link may be out of date.');
   }
 
   // Keep `questionnaireId` a plain id for form editing and expose the resolved
@@ -96,17 +96,20 @@ export async function listPrizeDraws({ page = 1, limit = 10, status }) {
 export async function updatePrizeDraw(id, data) {
   const existing = await prizeDrawRepo.findById(id);
   if (!existing) {
-    throw ApiError.notFound('Prize draw not found');
+    throw ApiError.notFound('This prize draw could not be found. The link may be out of date.');
   }
   if (existing.status === 'closed') {
-    throw ApiError.badRequest('Cannot update a closed prize draw');
+    throw ApiError.badRequest('This prize draw is closed, so it can no longer be edited.');
+  }
+  if (existing.deletedAt) {
+    throw ApiError.badRequest('This prize draw is in Recently Deleted. Restore it before editing.');
   }
 
   // Validate date range if either date is being updated
   const startDate = data.startDate ? new Date(data.startDate) : existing.startDate;
   const endDate = data.endDate ? new Date(data.endDate) : existing.endDate;
   if (endDate <= startDate) {
-    throw ApiError.badRequest('End date must be after start date');
+    throw ApiError.badRequest('The end date must be after the start date.');
   }
 
   // Keep the entry method and its questionnaire link consistent with each other
@@ -114,7 +117,7 @@ export async function updatePrizeDraw(id, data) {
   if (entryMethod === 'questionnaire') {
     const questionnaireId = data.questionnaireId || existing.questionnaireId;
     if (!questionnaireId) {
-      throw ApiError.badRequest('Please select the questionnaire entrants must answer');
+      throw ApiError.badRequest('Please select the questionnaire entrants must answer.');
     }
     await assertQuestionnaireExists(questionnaireId);
     data.questionnaireId = questionnaireId;
@@ -134,9 +137,26 @@ export async function updatePrizeDraw(id, data) {
 export async function deletePrizeDraw(id) {
   const existing = await prizeDrawRepo.findById(id);
   if (!existing) {
-    throw ApiError.notFound('Prize draw not found');
+    throw ApiError.notFound('This prize draw could not be found. The link may be out of date.');
   }
   return prizeDrawRepo.softDelete(id);
+}
+
+/**
+ * Brings a prize draw back out of Recently Deleted.
+ * @param {string} id
+ * @returns {Promise<object>}
+ * @throws {ApiError} 404 if not found, 400 if it was not deleted.
+ */
+export async function restorePrizeDraw(id) {
+  const existing = await prizeDrawRepo.findById(id);
+  if (!existing) {
+    throw ApiError.notFound('This prize draw could not be found. It may already have been removed for good.');
+  }
+  if (!existing.deletedAt) {
+    throw ApiError.badRequest('This prize draw has not been deleted, so there is nothing to restore.');
+  }
+  return prizeDrawRepo.restore(id);
 }
 
 /**
@@ -154,7 +174,7 @@ export async function deletePrizeDraw(id) {
 export async function drawWinner(id) {
   const draw = await prizeDrawRepo.findById(id);
   if (!draw) {
-    throw ApiError.notFound('Prize draw not found');
+    throw ApiError.notFound('This prize draw could not be found. The link may be out of date.');
   }
 
   const winnerCount = draw.winnerCount || 1;
@@ -236,7 +256,7 @@ export async function drawWinner(id) {
 export async function resetWinners(id) {
   const draw = await prizeDrawRepo.findById(id);
   if (!draw) {
-    throw ApiError.notFound('Prize draw not found');
+    throw ApiError.notFound('This prize draw could not be found. The link may be out of date.');
   }
 
   return prizeDrawRepo.clearWinners(id);
@@ -256,7 +276,7 @@ export async function resetWinners(id) {
 export async function getWheel(id) {
   const draw = await prizeDrawRepo.findById(id);
   if (!draw) {
-    throw ApiError.notFound('Prize draw not found');
+    throw ApiError.notFound('This prize draw could not be found. The link may be out of date.');
   }
 
   const { items: entries } = await entryRepo.findByPrizeDrawId(id, 1, 100000);

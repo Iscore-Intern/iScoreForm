@@ -36,6 +36,18 @@ export const usePrizeDrawStore = create((set) => ({
     }
   },
 
+  updatePrizeDraw: async (id, payload) => {
+    set({ isLoading: true, error: null });
+    try {
+      const data = await api.updatePrizeDraw(id, payload);
+      set({ activeItem: data, isLoading: false });
+      return data;
+    } catch (error) {
+      set({ error: error.message, isLoading: false });
+      throw error;
+    }
+  },
+
   submitEntry: async (id, payload) => {
     set({ isLoading: true, error: null });
     try {
@@ -45,6 +57,19 @@ export const usePrizeDrawStore = create((set) => ({
     } catch (error) {
       set({ error: error.message, isLoading: false });
       throw error;
+    }
+  },
+
+  // Deliberately leaves isLoading and error alone: this runs in the background
+  // while the entrant is still filling the form, and flipping either would
+  // flash the error banner and disable the submit button. The server-side
+  // 409 is the real guard, so a failed check is treated as "not a duplicate".
+  checkDuplicate: async (id, employeeId) => {
+    try {
+      const data = await api.checkPrizeDrawEntry(id, employeeId);
+      return Boolean(data?.hasEntered);
+    } catch {
+      return false;
     }
   },
 

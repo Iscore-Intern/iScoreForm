@@ -23,7 +23,7 @@ const questionSchema = new mongoose.Schema(
     },
     isRequired: {
       type: Boolean,
-      default: false,
+      default: true,
     },
     options: [
       {
@@ -77,6 +77,13 @@ const questionnaireSchema = new mongoose.Schema(
       enum: ['standard', 'survey'],
       default: 'standard',
     },
+    // Set when the creator deletes the form. It stays recoverable, and its
+    // responses stay readable, until the retention window runs out.
+    deletedAt: {
+      type: Date,
+      default: null,
+      index: true,
+    },
   },
   {
     timestamps: true,
@@ -84,6 +91,7 @@ const questionnaireSchema = new mongoose.Schema(
 );
 
 questionnaireSchema.index({ status: 1, createdAt: -1 });
+questionnaireSchema.index({ deletedAt: 1 });
 
 const Questionnaire = mongoose.model('Questionnaire', questionnaireSchema);
 

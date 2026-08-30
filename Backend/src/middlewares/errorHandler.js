@@ -20,24 +20,32 @@ const errorHandler = (err, _req, res, _next) => {
   // Mongoose validation error
   if (err.name === 'ValidationError' && err.errors) {
     const errors = Object.values(err.errors).map((e) => e.message);
-    return res.status(400).json({ success: false, message: 'Validation failed', errors });
+    return res.status(400).json({
+      success: false,
+      message: 'Some of the details you entered need fixing',
+      errors,
+    });
   }
 
   // Mongoose cast error (bad ObjectId)
   if (err.name === 'CastError') {
     return res.status(400).json({
       success: false,
-      message: `Invalid ${err.path}: ${err.value}`,
+      message: 'That link does not look right. Please check it and try again.',
       errors: [],
     });
   }
 
   // Mongoose duplicate key error
   if (err.code === 11000) {
-    const field = Object.keys(err.keyPattern || {}).join(', ');
+    // A field name means nothing to whoever is filling the form in, so say what
+    // actually clashed. Employee ID is the only rule they can act on.
+    const clashedFields = Object.keys(err.keyPattern || {});
     return res.status(409).json({
       success: false,
-      message: `Duplicate value for: ${field}`,
+      message: clashedFields.includes('employeeId')
+        ? 'This employee ID has already been used here. Each employee can only take part once.'
+        : 'These details have already been submitted. Please check them and try again.',
       errors: [],
     });
   }

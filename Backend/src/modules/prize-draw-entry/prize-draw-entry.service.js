@@ -9,6 +9,31 @@ import * as responseRepo from '../questionnaire-response/questionnaire-response.
 import * as responseService from '../questionnaire-response/questionnaire-response.service.js';
 import * as entryRepo from './prize-draw-entry.repository.js';
 
+/** Shown whenever an employee tries to enter the same draw twice. */
+const DUPLICATE_ENTRY_MESSAGE =
+  'You have already entered this prize draw with this employee ID. Each employee can only enter once.';
+
+/**
+ * Reports whether an employee has already entered a prize draw.
+ * Backs the pre-submit check on the public entry form.
+ * @param {string} prizeDrawId
+ * @param {string} [employeeId]
+ * @returns {Promise<{ hasEntered: boolean }>}
+ * @throws {ApiError} 404 if the draw does not exist.
+ */
+export async function checkDuplicate(prizeDrawId, employeeId) {
+  const draw = await prizeDrawRepo.findById(prizeDrawId);
+  if (!draw) {
+    throw ApiError.notFound('This prize draw could not be found. The link may be out of date.');
+  }
+
+  const trimmed = employeeId?.trim();
+  if (!trimmed) return { hasEntered: false };
+
+  const existing = await entryRepo.findByEmployeeId(prizeDrawId, trimmed);
+  return { hasEntered: Boolean(existing) };
+}
+
 /**
  * Submits an entry into a prize draw.
  *
@@ -26,11 +51,15 @@ export async function submitEntry(prizeDrawId, data, files = []) {
   const draw = await prizeDrawRepo.findById(prizeDrawId);
 
   if (!draw) {
-    throw ApiError.notFound('Prize draw not found');
+    throw ApiError.notFound('This prize draw could not be found. The link may be out of date.');
+  }
+
+  if (draw.deletedAt) {
+    throw ApiError.badRequest('This prize draw has been deleted and is no longer accepting entries.');
   }
 
   if (draw.status !== 'active') {
-    throw ApiError.badRequest('This prize draw is no longer accepting entries');
+    throw ApiError.badRequest('This prize draw is closed and is no longer accepting entries.');
   }
 
   // Business rule: current date must be within the draw's date window
@@ -39,19 +68,19 @@ export async function submitEntry(prizeDrawId, data, files = []) {
 
   if (startOfDay < new Date(draw.startDate).setHours(0, 0, 0, 0)) {
     throw ApiError.badRequest(
-      `This prize draw has not started yet. Opens on ${draw.startDate.toISOString().slice(0, 10)}`,
+      `This prize draw has not opened yet. Entries open on ${draw.startDate.toLocaleDateString('en-GB')}.`,
     );
   }
 
   if (startOfDay >= new Date(draw.endDate).setHours(0, 0, 0, 0)) {
     throw ApiError.badRequest(
-      `This prize draw has ended. Closed on ${draw.endDate.toISOString().slice(0, 10)}`,
+      `This prize draw has ended. Entries closed on ${draw.endDate.toLocaleDateString('en-GB')}.`,
     );
   }
 
   // Business rule: consent must be true
   if (!data.consent) {
-    throw ApiError.badRequest('Consent is required to enter the prize draw');
+    throw ApiError.badRequest('Please accept the prize draw terms before entering.');
   }
 
   const { responses, ...entryData } = data;
@@ -60,7 +89,7 @@ export async function submitEntry(prizeDrawId, data, files = []) {
   // questionnaire response behind when they have already entered.
   const duplicate = await entryRepo.findByEmployeeId(prizeDrawId, entryData.employeeId);
   if (duplicate) {
-    throw ApiError.conflict('This employee ID has already been entered into this prize draw');
+    throw ApiError.conflict(DUPLICATE_ENTRY_MESSAGE);
   }
 
   // Questionnaire-gated draws: save the answers first, then link them.
@@ -70,14 +99,32 @@ export async function submitEntry(prizeDrawId, data, files = []) {
       throw ApiError.badRequest('This prize draw is not configured correctly. Please contact the organiser.');
     }
     if (!responses || responses.length === 0) {
-      throw ApiError.badRequest('Please answer the questionnaire before entering the draw');
+      throw ApiError.badRequest('Please answer the questions below before entering the draw.');
     }
 
-    const response = await responseService.submitResponse(
-      String(draw.questionnaireId),
-      { employeeId: entryData.employeeId, responses },
-      files,
-    );
+    // The entry collects one full name, but a response stores the two halves
+    // separately and requires both — they also form the uploaded files' names.
+    const [firstName, ...rest] = entryData.name.trim().split(/\s+/);
+    const lastName = rest.join(' ') || '-';
+
+    let response;
+    try {
+      response = await responseService.submitResponse(
+        String(draw.questionnaireId),
+        { employeeId: entryData.employeeId, firstName, lastName, responses },
+        files,
+      );
+    } catch (error) {
+      // The draw's own duplicate check passed, so a conflict here means this
+      // employee answered the gating questionnaire through its own link.
+      if (error.statusCode === 409) {
+        throw ApiError.conflict(
+          'You have already answered the questionnaire this prize draw is based on, ' +
+            'so you cannot enter again with this employee ID.',
+        );
+      }
+      throw error;
+    }
     questionnaireResponseId = response._id;
   }
 
@@ -95,8 +142,8 @@ export async function submitEntry(prizeDrawId, data, files = []) {
       const clashedOnEmail = Object.keys(error.keyPattern || {}).includes('email');
       throw ApiError.conflict(
         clashedOnEmail
-          ? 'This email has already been entered into this prize draw'
-          : 'This employee ID has already been entered into this prize draw',
+          ? 'This email address has already been entered into this prize draw. Each person can only enter once.'
+          : DUPLICATE_ENTRY_MESSAGE,
       );
     }
     throw error;
@@ -113,7 +160,7 @@ export async function submitEntry(prizeDrawId, data, files = []) {
 export async function listEntries(prizeDrawId, { page = 1, limit = 10, search }) {
   const draw = await prizeDrawRepo.findById(prizeDrawId);
   if (!draw) {
-    throw ApiError.notFound('Prize draw not found');
+    throw ApiError.notFound('This prize draw could not be found. The link may be out of date.');
   }
 
   const { items, total } = await entryRepo.findByPrizeDrawId(prizeDrawId, page, limit, search);

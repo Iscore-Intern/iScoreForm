@@ -48,7 +48,15 @@ export async function update(req, res) {
  */
 export async function remove(req, res) {
   const questionnaire = await questionnaireService.deleteQuestionnaire(req.params.id);
-  sendSuccess(res, questionnaire, 'Questionnaire closed');
+  sendSuccess(res, questionnaire, 'Form moved to Recently Deleted');
+}
+
+/**
+ * POST /api/questionnaires/:id/restore
+ */
+export async function restore(req, res) {
+  const questionnaire = await questionnaireService.restoreQuestionnaire(req.params.id);
+  sendSuccess(res, questionnaire, 'Form restored');
 }
 
 /**
@@ -56,7 +64,7 @@ export async function remove(req, res) {
  */
 export async function uploadBanner(req, res) {
   if (!req.file) {
-    throw ApiError.badRequest('No banner image uploaded');
+    throw ApiError.badRequest('Please choose a banner image to upload.');
   }
   
   const imageBanner = `/uploads/banners/${req.file.filename}`;

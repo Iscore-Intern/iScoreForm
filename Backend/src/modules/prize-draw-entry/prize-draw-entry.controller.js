@@ -15,6 +15,14 @@ export async function create(req, res) {
 }
 
 /**
+ * GET /api/prize-draws/:id/entries/check?employeeId=...
+ */
+export async function checkDuplicate(req, res) {
+  const result = await entryService.checkDuplicate(req.params.id, req.query.employeeId);
+  sendSuccess(res, result);
+}
+
+/**
  * GET /api/prize-draws/:id/entries
  */
 export async function list(req, res) {
