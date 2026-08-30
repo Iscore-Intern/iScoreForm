@@ -102,8 +102,9 @@ export async function clearWinners(id) {
  * @returns {Promise<import('mongoose').Document|null>}
  */
 export async function softDelete(id) {
-  return PrizeDraw.findByIdAndUpdate(id, { deletedAt: new Date() }, { new: true });
+  return PrizeDraw.findByIdAndUpdate(id, { deletedAt: new Date(), status: 'closed' }, { new: true });
 }
+
 
 /**
  * Brings a draw back out of Recently Deleted.

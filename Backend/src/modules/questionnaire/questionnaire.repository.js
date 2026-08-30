@@ -55,8 +55,9 @@ export async function updateById(id, data) {
  * @returns {Promise<import('mongoose').Document|null>}
  */
 export async function softDelete(id) {
-  return Questionnaire.findByIdAndUpdate(id, { deletedAt: new Date() }, { new: true });
+  return Questionnaire.findByIdAndUpdate(id, { deletedAt: new Date(), status: 'closed' }, { new: true });
 }
+
 
 /**
  * Brings a questionnaire back out of Recently Deleted.

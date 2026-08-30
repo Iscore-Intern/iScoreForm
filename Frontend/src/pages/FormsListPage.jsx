@@ -3,6 +3,7 @@ import Button from '../components/form/Button';
 import PageShell from '../components/layout/PageShell';
 import { useFormsStore } from '../store/forms.store';
 import { useLanguage } from '../i18n/LanguageContext';
+import { buildFormUrl } from '../utils/formLink';
 import { useNavigate } from 'react-router-dom';
 
 const cell = { padding: '0.75rem' };
@@ -14,6 +15,9 @@ export default function FormsListPage() {
   const [page, setPage] = useState(1);
   const [showDeleted, setShowDeleted] = useState(false);
   const [notice, setNotice] = useState('');
+  const [copiedId, setCopiedId] = useState(null);
+  const [pendingDeleteForm, setPendingDeleteForm] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const {
     formsData,
@@ -22,36 +26,46 @@ export default function FormsListPage() {
     error,
     listForms,
     listDeletedForms,
+    deleteForm,
     restoreForm,
   } = useFormsStore();
 
   const refresh = useCallback(async () => {
-    await Promise.all([listForms({ page, limit: 10 }), listDeletedForms()]);
+    try {
+      await Promise.all([listForms({ page, limit: 10 }), listDeletedForms().catch(() => {})]);
+    } catch {
+      // Errors captured in store
+    }
   }, [page, listForms, listDeletedForms]);
 
   useEffect(() => {
     refresh();
   }, [refresh]);
 
-  // Each row opens the form's own screen, where editing, responses, the share
-  // link and deleting all live. Keeping the row to title and meta is what lets
-  // it stay a single line.
-  const openForm = (form) => navigate(`/form/${form.formType === 'prizeDraw' ? 'prizeDraw' : 'questionnaire'}/${form._id}`);
+  const handleCopyLink = (event, form) => {
+    event.stopPropagation();
+    const type = form.formType === 'prizeDraw' ? 'prizeDraw' : 'questionnaire';
+    const url = buildFormUrl(form._id, type);
+    navigator.clipboard.writeText(url).then(() => {
+      setCopiedId(form._id);
+      setTimeout(() => setCopiedId(null), 2000);
+    });
+  };
 
-  const rowProps = (form) => ({
-    onClick: () => openForm(form),
-    onKeyDown: (event) => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        openForm(form);
-      }
-    },
-    role: 'button',
-    tabIndex: 0,
-    'aria-label': t('formsList.openForm', { title: form.title }),
-    className: 'forms-row',
-    style: { borderBottom: '1px solid #ddd', cursor: 'pointer' },
-  });
+  const handleDelete = async () => {
+    if (!pendingDeleteForm) return;
+    setDeleting(true);
+    try {
+      await deleteForm(pendingDeleteForm._id, pendingDeleteForm.formType);
+      setNotice(t('formsList.deleted', { title: pendingDeleteForm.title }));
+      setPendingDeleteForm(null);
+      await refresh();
+    } catch {
+      // Store error displayed
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const handleRestore = async (event, form) => {
     event.stopPropagation();
@@ -60,7 +74,7 @@ export default function FormsListPage() {
       setNotice(t('formsList.restored', { title: form.title }));
       await refresh();
     } catch {
-      // The store holds the message; the alert below shows it.
+      // The store holds the message
     }
   };
 
@@ -71,23 +85,21 @@ export default function FormsListPage() {
         ? 'Survey'
         : t('formsList.typeQuestionnaire');
 
-  if (error && !formsData) {
-    return <PageShell title={t('formsList.error')}><div className="form-alert">{error}</div></PageShell>;
-  }
-
   const deletedItems = deletedData?.items || [];
   const retentionDays = deletedData?.retentionDays ?? 14;
 
   return (
     <PageShell title={t('formsList.title')} showToggle>
-      <style>{`
-        .forms-row:hover { background: rgba(80, 57, 150, .045); }
-        .forms-row:focus-visible { outline: 2px solid #503996; outline-offset: -2px; }
-        .forms-row .chevron { color: #9a93b0; font-size: 1.15rem; line-height: 1; }
-      `}</style>
-
-      {notice && <div className="form-alert" role="status" style={{ marginBottom: '1.5rem' }}>{notice}</div>}
-      {error && <div className="form-alert" role="alert" style={{ marginBottom: '1.5rem' }}>{error}</div>}
+      {notice && (
+        <div className="form-alert" role="status" style={{ marginBottom: '1.5rem' }}>
+          {notice}
+        </div>
+      )}
+      {error && (
+        <div className="form-alert" role="alert" style={{ marginBottom: '1.5rem' }}>
+          {error}
+        </div>
+      )}
 
       <div style={{ display: 'flex', gap: '1rem', marginBottom: '2rem', flexWrap: 'wrap' }}>
         <Button onClick={() => navigate('/questionnaire')} icon="plus">
@@ -98,7 +110,10 @@ export default function FormsListPage() {
         </Button>
         <Button
           variant="ghost"
-          onClick={() => { setShowDeleted((open) => !open); setNotice(''); }}
+          onClick={() => {
+            setShowDeleted((open) => !open);
+            setNotice('');
+          }}
         >
           {showDeleted
             ? t('formsList.hideDeleted')
@@ -128,7 +143,7 @@ export default function FormsListPage() {
                 </thead>
                 <tbody>
                   {deletedItems.map((form) => (
-                    <tr key={form._id + form.formType} {...rowProps(form)}>
+                    <tr key={form._id + form.formType} style={{ borderBottom: '1px solid #ddd' }}>
                       <td style={{ ...cell, fontWeight: 'bold' }}>{form.title}</td>
                       <td style={{ ...cell, textTransform: 'capitalize' }}>{typeLabel(form)}</td>
                       <td style={cell}>{new Date(form.deletedAt).toLocaleDateString()}</td>
@@ -169,21 +184,91 @@ export default function FormsListPage() {
                     <th style={headCell}>{t('formsList.tableStatus')}</th>
                     <th style={headCell}>{t('formsList.tableDate')}</th>
                     <th style={headCell}>{t('formsList.tableEndDate')}</th>
-                    <th style={headCell} aria-label={t('formsList.tableActions')}></th>
+                    <th style={headCell}>{t('formsList.tableActions')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {formsData?.items?.map((form) => (
-                    <tr key={form._id + form.formType} {...rowProps(form)}>
-                      <td style={{ ...cell, fontWeight: 'bold' }}>{form.title}</td>
+                    <tr key={form._id + form.formType} style={{ borderBottom: '1px solid #ddd' }}>
+                      <td style={{ ...cell, fontWeight: 'bold' }}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            navigate(`/form/${form.formType === 'prizeDraw' ? 'prizeDraw' : 'questionnaire'}/${form._id}`)
+                          }
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            padding: 0,
+                            font: 'inherit',
+                            fontWeight: 'bold',
+                            color: '#503996',
+                            cursor: 'pointer',
+                            textDecoration: 'underline',
+                            textAlign: 'left',
+                          }}
+                        >
+                          {form.title}
+                        </button>
+                      </td>
                       <td style={{ ...cell, textTransform: 'capitalize' }}>{typeLabel(form)}</td>
                       <td style={{ ...cell, textTransform: 'capitalize' }}>{form.status}</td>
                       <td style={cell}>{new Date(form.createdAt).toLocaleDateString()}</td>
                       <td style={cell}>
                         {form.endDate ? new Date(form.endDate).toLocaleDateString() : '-'}
                       </td>
-                      <td style={{ ...cell, textAlign: 'right' }}>
-                        <span className="chevron" aria-hidden="true">›</span>
+                      <td style={{ ...cell, display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                        <Button
+                          variant="ghost"
+                          onClick={(event) => handleCopyLink(event, form)}
+                          style={{ padding: '0.25rem 0.5rem', fontSize: '0.85rem' }}
+                        >
+                          {copiedId === form._id ? t('formsList.copied') : t('formsList.copyLink')}
+                        </Button>
+
+                        {form.formType === 'survey' ? (
+                          <Button
+                            variant="ghost"
+                            onClick={() => navigate(`/survey-dashboard/${form._id}`)}
+                            style={{ padding: '0.25rem 0.5rem', fontSize: '0.85rem' }}
+                          >
+                            Survey Dashboard
+                          </Button>
+                        ) : form.formType === 'prizeDraw' ? (
+                          <Button
+                            variant="primary"
+                            onClick={() => navigate(`/prize-dashboard/${form._id}`)}
+                            style={{ padding: '0.25rem 0.6rem', fontSize: '0.85rem' }}
+                          >
+                            {t('formsList.viewEntries')}
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            onClick={() => navigate(`/responses/${form._id}`)}
+                            style={{ padding: '0.25rem 0.5rem', fontSize: '0.85rem' }}
+                          >
+                            {t('formsList.viewResponses')}
+                          </Button>
+                        )}
+
+                        <Button
+                          variant="ghost"
+                          onClick={() =>
+                            navigate(`/form/${form.formType === 'prizeDraw' ? 'prizeDraw' : 'questionnaire'}/${form._id}`)
+                          }
+                          style={{ padding: '0.25rem 0.5rem', fontSize: '0.85rem' }}
+                        >
+                          {t('overview.details') || 'Manage'}
+                        </Button>
+
+                        <Button
+                          variant="danger-ghost"
+                          onClick={() => setPendingDeleteForm(form)}
+                          style={{ padding: '0.25rem 0.5rem', fontSize: '0.85rem' }}
+                        >
+                          {t('formsList.delete')}
+                        </Button>
                       </td>
                     </tr>
                   ))}
@@ -213,6 +298,27 @@ export default function FormsListPage() {
           )}
         </>
       )}
+
+      {/* Delete Confirmation Modal */}
+      {pendingDeleteForm && (
+        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="delete-form-title">
+          <div className="modal__panel">
+            <h3 className="modal__title" id="delete-form-title">
+              {t('formsList.deleteTitle', { title: pendingDeleteForm.title })}
+            </h3>
+            <p className="modal__body">{t('formsList.deleteBody', { days: retentionDays })}</p>
+            <div className="modal__actions">
+              <Button variant="ghost" onClick={() => setPendingDeleteForm(null)} disabled={deleting}>
+                {t('formsList.deleteCancel')}
+              </Button>
+              <Button variant="danger-ghost" onClick={handleDelete} disabled={deleting}>
+                {deleting ? t('formsList.delete') + '...' : t('formsList.deleteConfirm')}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </PageShell>
   );
 }
+
