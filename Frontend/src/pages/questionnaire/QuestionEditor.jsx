@@ -13,10 +13,13 @@ export default function QuestionEditor({
   onChange,
   onRemove,
   firstInvalidRef,
+  // Surveys are scored on the satisfaction scale and the dashboard reads
+  // nothing else, so they only offer that one type.
+  scaleOnly = false,
 }) {
   const { t } = useLanguage();
 
-  const typeOptions = [
+  const allTypes = [
     { value: 'short', label: t('questionnaire.types.short') || 'Short Text' },
     { value: 'long', label: t('questionnaire.types.long') || 'Long Text' },
     { value: 'multipleChoice', label: t('questionnaire.types.multipleChoice') || 'Multiple Choice' },
@@ -27,6 +30,8 @@ export default function QuestionEditor({
     { value: 'file', label: 'File Upload (PDF, Word or picture)' },
     { value: 'scale', label: 'Satisfaction Scale (Emojis)' },
   ];
+
+  const typeOptions = scaleOnly ? allTypes.filter((option) => option.value === 'scale') : allTypes;
 
   const updateOption = (optionId, value) => {
     onChange({
@@ -94,14 +99,17 @@ export default function QuestionEditor({
             label={t('questionnaire.questionType')}
             options={typeOptions}
             value={question.type}
+            disabled={scaleOnly}
+            hint={scaleOnly ? t('questionnaire.scaleOnlyHint') : undefined}
             onChange={(event) => handleTypeChange(event.target.value)}
           />
         </div>
         <div style={{ marginTop: '2.2rem' }}>
+          {/* Questions are required unless this is ticked. */}
           <Checkbox
-            label="Required Question"
-            checked={!!question.isRequired}
-            onChange={(checked) => onChange({ ...question, isRequired: checked })}
+            label={t('questionnaire.optionalQuestion')}
+            checked={!question.isRequired}
+            onChange={(checked) => onChange({ ...question, isRequired: !checked })}
           />
         </div>
       </div>

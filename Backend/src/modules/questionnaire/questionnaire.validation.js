@@ -15,7 +15,7 @@ const questionSchema = Joi.object({
     'any.only': 'That is not an answer type this form supports. Please pick one from the list.',
     'any.required': 'Please choose an answer type for this question',
   }),
-  isRequired: Joi.boolean().default(false),
+  isRequired: Joi.boolean().default(true),
   options: Joi.when('type', {
     is: 'multipleChoice',
     then: Joi.array().items(Joi.string().trim().max(200)).min(2).required().messages({

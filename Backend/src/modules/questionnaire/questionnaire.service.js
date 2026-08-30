@@ -11,9 +11,26 @@ import * as questionnaireRepo from './questionnaire.repository.js';
  * @param {object} data - Validated questionnaire data.
  * @returns {Promise<object>}
  */
-export async function createQuestionnaire(data) {
-  // Business rule: multipleChoice questions must have at least 2 options
-  for (const question of data.questions) {
+/**
+ * Business rules that apply to a questionnaire's questions however it is saved.
+ *
+ * A survey is scored on the satisfaction scale — the results dashboard reads
+ * nothing else — so a survey may only hold scale questions. Anything else
+ * would be collected and then silently never reported.
+ *
+ * @param {Array} questions
+ * @param {string} formType - 'standard' | 'survey'
+ * @throws {ApiError} 400 describing the first question that breaks a rule.
+ */
+function assertQuestionsAreValid(questions, formType) {
+  for (const question of questions) {
+    if (formType === 'survey' && question.type !== 'scale') {
+      throw ApiError.badRequest(
+        `A survey can only ask satisfaction scale questions, so "${question.text}" cannot be used. ` +
+          'Change it to a satisfaction scale, or make this a standard form instead.',
+      );
+    }
+
     if (question.type === 'multipleChoice') {
       const validOptions = (question.options || []).filter((o) => o && o.trim());
       if (validOptions.length < 2) {
@@ -23,7 +40,10 @@ export async function createQuestionnaire(data) {
       }
     }
   }
+}
 
+export async function createQuestionnaire(data) {
+  assertQuestionsAreValid(data.questions, data.formType);
   return questionnaireRepo.create(data);
 }
 
@@ -74,19 +94,11 @@ export async function updateQuestionnaire(id, data) {
     throw ApiError.badRequest('This form is closed, so it can no longer be edited.');
   }
 
-  // Re-validate multipleChoice options on update
-  if (data.questions) {
-    for (const question of data.questions) {
-      if (question.type === 'multipleChoice') {
-        const validOptions = (question.options || []).filter((o) => o && o.trim());
-        if (validOptions.length < 2) {
-          throw ApiError.badRequest(
-            `Please add at least two choices to the multiple-choice question "${question.text}".`,
-          );
-        }
-      }
-    }
-  }
+  // An update may change the questions, the form type, or only one of them —
+  // the rule has to see the combination that will actually be stored.
+  const nextQuestions = data.questions || existing.questions || [];
+  const nextFormType = data.formType || existing.formType;
+  assertQuestionsAreValid(nextQuestions, nextFormType);
 
   return questionnaireRepo.updateById(id, data);
 }

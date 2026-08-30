@@ -23,7 +23,7 @@ const questionSchema = new mongoose.Schema(
     },
     isRequired: {
       type: Boolean,
-      default: false,
+      default: true,
     },
     options: [
       {

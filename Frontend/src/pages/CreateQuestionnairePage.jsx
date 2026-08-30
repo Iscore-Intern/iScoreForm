@@ -12,7 +12,14 @@ import { DESCRIPTION_MAX, TITLE_MAX, hasErrors, validateQuestionnaire } from '..
 import QuestionEditor from './questionnaire/QuestionEditor';
 import { useQuestionnaireStore } from '../store/questionnaire.store';
 
-const newQuestion = () => ({ id: crypto.randomUUID(), text: '', type: 'short', isRequired: false, options: [] });
+const newQuestion = (type = 'short') => ({
+  id: crypto.randomUUID(),
+  text: '',
+  type,
+  // Required by default; the editor offers an "Optional" tick to opt out.
+  isRequired: true,
+  options: [],
+});
 
 const emptyForm = () => ({ title: '', description: '', endDate: '', formType: 'standard', questions: [newQuestion()] });
 
@@ -47,6 +54,9 @@ export default function CreateQuestionnairePage() {
   // a question is renamed out from under their stored answers.
   const [replyCount, setReplyCount] = useState(0);
   const [loadFailed, setLoadFailed] = useState(false);
+  // Set when switching to Survey rewrote existing question types, so the
+  // change is announced rather than happening silently.
+  const [converted, setConverted] = useState(false);
   const firstInvalidRef = useRef(null);
   const fileInputRef = useRef(null);
   const shouldFocus = useRef(false);
@@ -99,8 +109,32 @@ export default function CreateQuestionnairePage() {
     }));
   };
 
+  const isSurvey = values.formType === 'survey';
+
   const addQuestion = () => {
-    setValues((current) => ({ ...current, questions: [...current.questions, newQuestion()] }));
+    setValues((current) => ({
+      ...current,
+      questions: [...current.questions, newQuestion(current.formType === 'survey' ? 'scale' : 'short')],
+    }));
+  };
+
+  // Switching to Survey converts what is already there rather than leaving the
+  // form in a state the server will reject on save. The wording is kept.
+  const handleFormTypeChange = (event) => {
+    const formType = event.target.value;
+    setConverted(false);
+    setValues((current) => {
+      if (formType !== 'survey') return { ...current, formType };
+      const needsConverting = current.questions.some((question) => question.type !== 'scale');
+      if (needsConverting) setConverted(true);
+      return {
+        ...current,
+        formType,
+        questions: current.questions.map((question) =>
+          question.type === 'scale' ? question : { ...question, type: 'scale', options: [] },
+        ),
+      };
+    });
   };
 
   const removeQuestion = (id) => {
@@ -297,8 +331,9 @@ export default function CreateQuestionnairePage() {
               { value: 'standard', label: 'Standard Form' },
               { value: 'survey', label: 'Survey (Requires Dashboard)' }
             ]}
+            hint={isSurvey ? t('questionnaire.scaleOnlyHint') : undefined}
             value={values.formType}
-            onChange={setField('formType')}
+            onChange={handleFormTypeChange}
           />
           
           <div className="form-field">
@@ -329,7 +364,18 @@ export default function CreateQuestionnairePage() {
           </div>
         </FormSection>
 
-        <FormSection title={t('questionnaire.questionsSection')} description={t('questionnaire.questionsHint')} icon="list">
+        {converted && (
+          <div className="notice" role="status" style={{ marginBottom: '1.5rem' }}>
+            <h2 className="notice__title">{t('questionnaire.convertedTitle')}</h2>
+            <p className="notice__body">{t('questionnaire.convertedBody')}</p>
+          </div>
+        )}
+
+        <FormSection
+          title={t('questionnaire.questionsSection')}
+          description={isSurvey ? t('questionnaire.scaleOnlyHint') : t('questionnaire.questionsHint')}
+          icon="list"
+        >
           {values.questions.map((question, index) => (
             <QuestionEditor
               key={question.id}
@@ -339,6 +385,7 @@ export default function CreateQuestionnairePage() {
               canRemove={values.questions.length > 1}
               onChange={updateQuestion}
               onRemove={() => removeQuestion(question.id)}
+              scaleOnly={isSurvey}
               firstInvalidRef={question.id === firstInvalidQuestionId ? firstInvalidRef : undefined}
             />
           ))}
