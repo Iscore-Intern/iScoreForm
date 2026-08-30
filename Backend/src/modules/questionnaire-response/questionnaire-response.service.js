@@ -173,7 +173,10 @@ export async function submitResponse(questionnaireId, data, files = []) {
         item.answer = {
           originalName: file.originalname,
           storedName,
-          path: newPath
+          path: newPath,
+          // Stored so the download can serve the right type without
+          // inferring it from the filename.
+          mimeType: file.mimetype,
         };
         responses.push(item);
       }
@@ -276,7 +279,7 @@ export async function getFileStream(filePath) {
 }
 
 /**
- * Downloads all PDF files for a questionnaire as a ZIP.
+ * Downloads every file uploaded to a questionnaire as a ZIP.
  * @param {string} questionnaireId
  * @param {import('express').Response} res
  * @throws {ApiError} 404 if the form is unknown, or if there is nothing to archive.

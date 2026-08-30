@@ -6,6 +6,7 @@ import QuestionField from '../components/form/QuestionField';
 import PageShell from '../components/layout/PageShell';
 import { useLanguage } from '../i18n/LanguageContext';
 import { useQuestionnaireStore } from '../store/questionnaire.store';
+import { MAX_UPLOAD_BYTES, isAcceptedUpload } from '../utils/uploads';
 import InvalidLinkPage from './InvalidLinkPage';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -103,8 +104,12 @@ export default function RespondQuestionnairePage({ id }) {
         nextErrors[question._id] = t('validation.emailInvalid') || 'Invalid email address';
       }
       
-      if (!blank && question.type === 'file' && answer.type !== 'application/pdf') {
-        nextErrors[question._id] = t('validation.pdfOnly');
+      if (!blank && question.type === 'file' && !isAcceptedUpload(answer)) {
+        nextErrors[question._id] = t('validation.fileType');
+      }
+
+      if (!blank && question.type === 'file' && answer.size > MAX_UPLOAD_BYTES) {
+        nextErrors[question._id] = t('validation.fileTooLarge', { max: 10 });
       }
     });
 

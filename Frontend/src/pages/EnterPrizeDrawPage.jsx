@@ -7,6 +7,7 @@ import TextField from '../components/form/TextField';
 import PageShell from '../components/layout/PageShell';
 import { useLanguage } from '../i18n/LanguageContext';
 import { usePrizeDrawStore } from '../store/prizeDraw.store';
+import { MAX_UPLOAD_BYTES, isAcceptedUpload } from '../utils/uploads';
 import InvalidLinkPage from './InvalidLinkPage';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -110,8 +111,12 @@ export default function EnterPrizeDrawPage({ id }) {
         nextErrors[question._id] = t('validation.emailInvalid');
       }
 
-      if (!blank && isFile && answer.type !== 'application/pdf') {
-        nextErrors[question._id] = t('validation.pdfOnly');
+      if (!blank && isFile && !isAcceptedUpload(answer)) {
+        nextErrors[question._id] = t('validation.fileType');
+      }
+
+      if (!blank && isFile && answer.size > MAX_UPLOAD_BYTES) {
+        nextErrors[question._id] = t('validation.fileTooLarge', { max: 10 });
       }
     });
 
