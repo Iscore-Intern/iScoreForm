@@ -30,6 +30,19 @@ export const submitPrizeDrawEntry = (id, payload) => {
 };
 
 /**
+ * Checks whether an employee has already entered a draw, so the entrant is
+ * told before they fill the form in rather than after.
+ * @param {string} id - Prize Draw ID
+ * @param {string} employeeId
+ * @returns {Promise<{ hasEntered: boolean }>}
+ */
+export const checkPrizeDrawEntry = (id, employeeId) => {
+  return axiosClient.get(`/prize-draws/${id}/entries/check`, {
+    params: { employeeId },
+  });
+};
+
+/**
  * Lists the entries received by a prize draw (creator dashboard).
  * @param {string} id - Prize Draw ID
  * @param {Object} params - { page, limit, search }

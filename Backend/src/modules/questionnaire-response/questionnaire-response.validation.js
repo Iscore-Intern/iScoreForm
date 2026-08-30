@@ -7,10 +7,12 @@ import Joi from 'joi';
 
 const responseItemSchema = Joi.object({
   question: Joi.string().trim().required().messages({
-    'string.empty': 'Question text is required',
+    'string.empty': 'Your answers could not be read. Please reload the page and try again.',
+    'any.required': 'Your answers could not be read. Please reload the page and try again.',
   }),
   type: Joi.string().valid('short', 'long', 'multipleChoice', 'rating', 'number', 'email', 'date', 'file', 'scale').required().messages({
-    'any.only': 'Type must be one of: short, long, multipleChoice, rating, number, email, date, file, scale',
+    'any.only': 'Your answers could not be read. Please reload the page and try again.',
+    'any.required': 'Your answers could not be read. Please reload the page and try again.',
   }),
   // Answer validation is handled by the service since it depends on question.isRequired and files
   answer: Joi.any().optional(),
@@ -19,16 +21,20 @@ const responseItemSchema = Joi.object({
 /** Schema for submitting a questionnaire response. */
 export const createResponseSchema = Joi.object({
   employeeId: Joi.string().trim().required().messages({
-    'string.empty': 'Employee ID is required',
+    'string.empty': 'Please enter your employee ID',
+    'any.required': 'Please enter your employee ID',
   }),
   firstName: Joi.string().trim().required().messages({
-    'string.empty': 'First name is required',
+    'string.empty': 'Please enter your first name',
+    'any.required': 'Please enter your first name',
   }),
   lastName: Joi.string().trim().required().messages({
-    'string.empty': 'Last name is required',
+    'string.empty': 'Please enter your last name',
+    'any.required': 'Please enter your last name',
   }),
   // Joi will automatically JSON parse a string into an array if the schema is array
   responses: Joi.array().items(responseItemSchema).min(1).required().messages({
-    'array.min': 'At least one response is required',
+    'array.min': 'Please answer at least one question before submitting',
+    'any.required': 'Please answer at least one question before submitting',
   }),
 });

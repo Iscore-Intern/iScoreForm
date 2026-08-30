@@ -17,7 +17,7 @@ const validateRequest = (schema) => (req, _res, next) => {
     try {
       req.body.responses = JSON.parse(req.body.responses);
     } catch {
-      throw ApiError.badRequest('Invalid JSON in responses field');
+      throw ApiError.badRequest('Your answers could not be read. Please reload the page and try again.');
     }
   }
 
@@ -28,7 +28,7 @@ const validateRequest = (schema) => (req, _res, next) => {
 
   if (error) {
     const errors = error.details.map((detail) => detail.message);
-    throw ApiError.badRequest('Validation failed', errors);
+    throw ApiError.badRequest('Some of the details you entered need fixing', errors);
   }
 
   // Replace req.body with sanitized/coerced values

@@ -19,11 +19,17 @@ export default function EnterPrizeDrawPage({ id }) {
   const [values, setValues] = useState(emptyEntry);
   const [answers, setAnswers] = useState({});
   const [errors, setErrors] = useState({});
+  // The employee ID the server has told us already entered. Held separately
+  // from `errors` because handleSubmit rebuilds that object from scratch.
+  const [duplicateId, setDuplicateId] = useState('');
   const [done, setDone] = useState(false);
   const firstInvalidRef = useRef(null);
   const shouldFocus = useRef(false);
+  // The employee ID a background duplicate check was started for, so a slow
+  // reply about an ID the entrant has since edited can be discarded.
+  const checkedIdRef = useRef('');
 
-  const { activeItem: form, isLoading, error: storeError, fetchPrizeDrawById, submitEntry, clearError } = usePrizeDrawStore();
+  const { activeItem: form, isLoading, error: storeError, fetchPrizeDrawById, submitEntry, checkDuplicate, clearError } = usePrizeDrawStore();
 
   useEffect(() => {
     fetchPrizeDrawById(id);
@@ -43,6 +49,31 @@ export default function EnterPrizeDrawPage({ id }) {
   const setAnswer = (questionId, value) =>
     setAnswers((current) => ({ ...current, [questionId]: value }));
 
+  // Editing the ID invalidates whatever the last check said about it.
+  const handleEmployeeIdChange = (event) => {
+    setValues((current) => ({ ...current, employeeId: event.target.value }));
+    setDuplicateId('');
+    setErrors((current) => {
+      if (!current.employeeId) return current;
+      const { employeeId: _removed, ...rest } = current;
+      return rest;
+    });
+  };
+
+  // Tell the entrant they have already entered before they fill the rest in.
+  const handleEmployeeIdBlur = async () => {
+    const value = values.employeeId.trim();
+    checkedIdRef.current = value;
+    if (!value) return;
+
+    const hasEntered = await checkDuplicate(id, value);
+    // Ignore a reply for an ID that is no longer in the field.
+    if (!hasEntered || checkedIdRef.current !== value) return;
+
+    setDuplicateId(value);
+    setErrors((current) => ({ ...current, employeeId: t('validation.alreadyEntered') }));
+  };
+
   // Populated only when the creator gated this draw behind a questionnaire.
   const questions = form?.questionnaire?.questions || [];
 
@@ -54,6 +85,7 @@ export default function EnterPrizeDrawPage({ id }) {
 
     if (!values.name.trim()) nextErrors.name = t('validation.nameRequired');
     if (!values.employeeId.trim()) nextErrors.employeeId = t('validation.employeeIdRequired');
+    else if (values.employeeId.trim() === duplicateId) nextErrors.employeeId = t('validation.alreadyEntered');
     if (!values.email.trim()) nextErrors.email = t('validation.emailRequired');
     else if (!EMAIL_PATTERN.test(values.email.trim())) nextErrors.email = t('validation.emailInvalid');
     if (!values.consent) nextErrors.consent = t('validation.consentRequired');
@@ -116,7 +148,14 @@ export default function EnterPrizeDrawPage({ id }) {
       await submitEntry(id, payload);
       setDone(true);
     } catch (err) {
-      // Store handles error
+      // The banner shows the server's message; point at the field too so it is
+      // obvious which detail needs changing.
+      if (err.status === 409) {
+        setDuplicateId(values.employeeId.trim());
+        setErrors({ employeeId: t('validation.alreadyEntered') });
+        shouldFocus.current = true;
+      }
+      // Anything else is left to the store's banner.
     }
   };
 
@@ -167,7 +206,7 @@ export default function EnterPrizeDrawPage({ id }) {
     <PageShell title={form.title} subtitle={form.description || undefined}>
       <form onSubmit={handleSubmit} noValidate>
         {Object.keys(errors).length > 0 && (
-          <div className="form-alert" role="alert">{t('validation.formHasErrors')}</div>
+          <div className="form-alert" role="alert">{t('validation.fixHighlighted')}</div>
         )}
         {storeError && <div className="form-alert" role="alert">{storeError}</div>}
 
@@ -195,7 +234,8 @@ export default function EnterPrizeDrawPage({ id }) {
             maxLength={60}
             value={values.employeeId}
             error={errors.employeeId}
-            onChange={setField('employeeId')}
+            onChange={handleEmployeeIdChange}
+            onBlur={handleEmployeeIdBlur}
             dir="auto"
           />
           <TextField

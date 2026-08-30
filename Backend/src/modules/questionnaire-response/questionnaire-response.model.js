@@ -67,6 +67,8 @@ const questionnaireResponseSchema = new mongoose.Schema(
 questionnaireResponseSchema.index({ questionnaireId: 1, createdAt: -1 });
 // Index for filtering by filename in file answers
 questionnaireResponseSchema.index({ 'responses.answer.storedName': 1 });
+// Prevent duplicate submissions: one response per employee, per form
+questionnaireResponseSchema.index({ questionnaireId: 1, employeeId: 1 }, { unique: true });
 
 const QuestionnaireResponse = mongoose.model(
   'QuestionnaireResponse',

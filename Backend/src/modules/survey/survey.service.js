@@ -5,11 +5,11 @@ import ApiError from '../../utils/ApiError.js';
 export async function getDashboardData(formId) {
   const form = await questionnaireRepo.findById(formId);
   if (!form) {
-    throw ApiError.notFound('Questionnaire not found');
+    throw ApiError.notFound('This form could not be found. The link may be out of date.');
   }
 
   if (form.formType !== 'survey') {
-    throw ApiError.badRequest('Dashboard is only available for survey form types');
+    throw ApiError.badRequest('The results dashboard is only available for surveys.');
   }
 
   const [totalResponses, aggregations] = await Promise.all([

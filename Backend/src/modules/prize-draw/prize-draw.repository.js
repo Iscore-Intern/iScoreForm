@@ -102,5 +102,40 @@ export async function clearWinners(id) {
  * @returns {Promise<import('mongoose').Document|null>}
  */
 export async function softDelete(id) {
-  return PrizeDraw.findByIdAndUpdate(id, { status: 'closed' }, { new: true });
+  return PrizeDraw.findByIdAndUpdate(id, { deletedAt: new Date() }, { new: true });
+}
+
+/**
+ * Brings a draw back out of Recently Deleted.
+ * @param {string} id
+ * @returns {Promise<import('mongoose').Document|null>}
+ */
+export async function restore(id) {
+  return PrizeDraw.findByIdAndUpdate(id, { deletedAt: null }, { new: true });
+}
+
+/**
+ * Removes a draw for good. Only the retention sweep calls this.
+ * @param {string} id
+ * @returns {Promise<import('mongoose').Document|null>}
+ */
+export async function hardDelete(id) {
+  return PrizeDraw.findByIdAndDelete(id);
+}
+
+/**
+ * Draws deleted before the given cut-off.
+ * @param {Date} cutoff
+ * @returns {Promise<Array>}
+ */
+export async function findPurgeable(cutoff) {
+  return PrizeDraw.find({ deletedAt: { $ne: null, $lt: cutoff } }).lean();
+}
+
+/**
+ * Everything currently in Recently Deleted, newest deletion first.
+ * @returns {Promise<Array>}
+ */
+export async function findDeleted() {
+  return PrizeDraw.find({ deletedAt: { $ne: null } }).sort({ deletedAt: -1 }).lean();
 }

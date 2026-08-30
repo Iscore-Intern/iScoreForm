@@ -34,6 +34,16 @@ export async function findByEmployeeId(prizeDrawId, employeeId) {
 }
 
 /**
+ * Deletes every entry belonging to a prize draw.
+ * @param {string} prizeDrawId
+ * @returns {Promise<number>} How many were removed.
+ */
+export async function deleteAllForPrizeDraw(prizeDrawId) {
+  const { deletedCount } = await PrizeDrawEntry.deleteMany({ prizeDrawId });
+  return deletedCount || 0;
+}
+
+/**
  * Lists entries for a specific prize draw with pagination.
  * @param {string} prizeDrawId
  * @param {number} page

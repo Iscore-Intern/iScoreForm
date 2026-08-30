@@ -17,6 +17,14 @@ export async function create(req, res) {
 }
 
 /**
+ * GET /api/questionnaires/:id/responses/check?employeeId=...
+ */
+export async function checkDuplicate(req, res) {
+  const result = await responseService.checkDuplicate(req.params.id, req.query.employeeId);
+  sendSuccess(res, result);
+}
+
+/**
  * GET /api/questionnaires/:id/responses
  */
 export async function list(req, res) {

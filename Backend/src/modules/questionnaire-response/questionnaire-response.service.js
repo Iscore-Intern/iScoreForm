@@ -23,6 +23,57 @@ function sanitizeFilenamePart(str) {
     .replace(/[/\\:*?"<>|]/g, '');   // strip invalid filename chars
 }
 
+/** Message shown whenever an employee tries to answer the same form twice. */
+const DUPLICATE_MESSAGE =
+  'You have already answered this form with this employee ID. Each employee can only respond once.';
+
+/** Human wording for the stored scale values, for error messages. */
+const SCALE_LABELS = {
+  very_happy: 'Very happy',
+  happy: 'Happy',
+  neutral: 'Neutral',
+  not_happy: 'Not happy',
+  very_unhappy: 'Very unhappy',
+};
+
+/**
+ * Removes multer's temporary uploads for a submission that is being rejected.
+ * Best-effort: a file that is already gone is not worth failing the request over.
+ * @param {Array} files - Uploaded files from multer.
+ */
+function discardUploads(files = []) {
+  for (const file of files) {
+    if (!file?.path) continue;
+    try {
+      fs.unlinkSync(file.path);
+    } catch {
+      // Already removed, or never written — nothing to clean up.
+    }
+  }
+}
+
+/**
+ * Reports whether an employee has already answered a questionnaire.
+ * Backs the pre-submit check on the public form, so an entrant is told before
+ * filling the whole thing in rather than after.
+ * @param {string} questionnaireId
+ * @param {string} [employeeId]
+ * @returns {Promise<{ hasResponded: boolean }>}
+ * @throws {ApiError} 404 if the questionnaire does not exist.
+ */
+export async function checkDuplicate(questionnaireId, employeeId) {
+  const questionnaire = await questionnaireRepo.findById(questionnaireId);
+  if (!questionnaire) {
+    throw ApiError.notFound('This form could not be found. The link may be out of date.');
+  }
+
+  const trimmed = employeeId?.trim();
+  if (!trimmed) return { hasResponded: false };
+
+  const existing = await responseRepo.findByEmployeeId(questionnaireId, trimmed);
+  return { hasResponded: Boolean(existing) };
+}
+
 /**
  * Submits a response to a questionnaire.
  * @param {string} questionnaireId
@@ -34,11 +85,17 @@ export async function submitResponse(questionnaireId, data, files = []) {
   const questionnaire = await questionnaireRepo.findById(questionnaireId);
 
   if (!questionnaire) {
-    throw ApiError.notFound('Questionnaire not found');
+    throw ApiError.notFound('This form could not be found. The link may be out of date.');
+  }
+
+  if (questionnaire.deletedAt) {
+    discardUploads(files);
+    throw ApiError.badRequest('This form has been deleted and is no longer accepting responses.');
   }
 
   if (questionnaire.status !== 'published') {
-    throw ApiError.badRequest('This questionnaire is no longer accepting responses');
+    discardUploads(files);
+    throw ApiError.badRequest('This form is closed and is no longer accepting responses.');
   }
 
   if (questionnaire.endDate) {
@@ -47,8 +104,19 @@ export async function submitResponse(questionnaireId, data, files = []) {
     startOfEndDate.setHours(0, 0, 0, 0);
     
     if (now >= startOfEndDate) {
-      throw ApiError.badRequest('This questionnaire has ended and is no longer accepting responses.');
+      discardUploads(files);
+      throw ApiError.badRequest(
+        `This form closed on ${startOfEndDate.toLocaleDateString('en-GB')} and is no longer accepting responses.`,
+      );
     }
+  }
+
+  // One response per employee. Checked before the uploads below are renamed
+  // into permanent files, so a rejected duplicate leaves nothing behind.
+  const duplicate = await responseRepo.findByEmployeeId(questionnaireId, data.employeeId);
+  if (duplicate) {
+    discardUploads(files);
+    throw ApiError.conflict(DUPLICATE_MESSAGE);
   }
 
   // Build the structured filename base: FirstName_LastName_EmployeeId
@@ -67,9 +135,9 @@ export async function submitResponse(questionnaireId, data, files = []) {
       // For file types, check if a file was uploaded for this question
       if (question.type === 'file') {
         const file = files.find(f => f.fieldname === `file_${question._id}`);
-        if (!file) throw ApiError.badRequest(`Question "${question.text}" is required.`);
+        if (!file) throw ApiError.badRequest(`Please attach a file for "${question.text}" before submitting.`);
       } else {
-        throw ApiError.badRequest(`Question "${question.text}" is required.`);
+        throw ApiError.badRequest(`Please answer "${question.text}" before submitting.`);
       }
     }
 
@@ -114,21 +182,22 @@ export async function submitResponse(questionnaireId, data, files = []) {
         if (question.type === 'rating') {
           const rating = Number(responseItem.answer);
           if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
-            throw ApiError.badRequest(`Rating answer for "${question.text}" must be an integer between 1 and 5`);
+            throw ApiError.badRequest(`Please choose a rating from 1 to 5 for "${question.text}".`);
           }
           item.answer = rating;
         } else if (question.type === 'number') {
           const num = Number(responseItem.answer);
-          if (isNaN(num)) throw ApiError.badRequest(`Answer for "${question.text}" must be a number`);
+          if (isNaN(num)) throw ApiError.badRequest(`Please enter a number for "${question.text}".`);
           item.answer = num;
         } else if (question.type === 'date') {
           const date = new Date(responseItem.answer);
-          if (isNaN(date.getTime())) throw ApiError.badRequest(`Answer for "${question.text}" must be a valid date`);
+          if (isNaN(date.getTime())) throw ApiError.badRequest(`Please enter a valid date for "${question.text}".`);
           item.answer = date.toISOString();
         } else if (question.type === 'scale') {
           const allowedChoices = question.choices || ['very_happy', 'happy', 'neutral', 'not_happy', 'very_unhappy'];
           if (!allowedChoices.includes(responseItem.answer)) {
-            throw ApiError.badRequest(`Answer for "${question.text}" must be one of: ${allowedChoices.join(', ')}`);
+            const readable = allowedChoices.map((choice) => SCALE_LABELS[choice] || choice).join(', ');
+            throw ApiError.badRequest(`Please choose one of ${readable} for "${question.text}".`);
           }
           item.answer = responseItem.answer;
         } else {
@@ -139,13 +208,22 @@ export async function submitResponse(questionnaireId, data, files = []) {
     }
   }
 
-  return responseRepo.create({
-    questionnaireId,
-    employeeId: data.employeeId,
-    firstName: data.firstName,
-    lastName: data.lastName,
-    responses,
-  });
+  try {
+    return await responseRepo.create({
+      questionnaireId,
+      employeeId: data.employeeId,
+      firstName: data.firstName,
+      lastName: data.lastName,
+      responses,
+    });
+  } catch (error) {
+    // Two submissions from the same employee can race past the check above;
+    // the unique index is what actually settles it.
+    if (error.code === 11000) {
+      throw ApiError.conflict(DUPLICATE_MESSAGE);
+    }
+    throw error;
+  }
 }
 
 /**
@@ -156,7 +234,7 @@ export async function submitResponse(questionnaireId, data, files = []) {
 export async function listResponses(questionnaireId, { page = 1, limit = 10, employeeId, fileName }) {
   const questionnaire = await questionnaireRepo.findById(questionnaireId);
   if (!questionnaire) {
-    throw ApiError.notFound('Questionnaire not found');
+    throw ApiError.notFound('This form could not be found. The link may be out of date.');
   }
 
   const filter = { questionnaireId };
@@ -179,10 +257,10 @@ export async function listResponses(questionnaireId, { page = 1, limit = 10, emp
  */
 export async function getFileData(responseId, fileId) {
   const response = await responseRepo.findById(responseId);
-  if (!response) throw ApiError.notFound('Response not found');
+  if (!response) throw ApiError.notFound('That response could not be found. It may have been deleted.');
 
   const fileItem = response.responses.find(r => r.type === 'file' && r.answer?.storedName === fileId);
-  if (!fileItem || !fileItem.answer) throw ApiError.notFound('File not found in this response');
+  if (!fileItem || !fileItem.answer) throw ApiError.notFound('That file is not part of this response.');
 
   return { ...fileItem.answer, employeeId: response.employeeId };
 }
@@ -192,7 +270,7 @@ export async function getFileData(responseId, fileId) {
  */
 export async function getFileStream(filePath) {
   if (!fs.existsSync(filePath)) {
-    throw ApiError.notFound('File not found on disk');
+    throw ApiError.notFound('This file is no longer stored on the server, so it cannot be downloaded.');
   }
   return fs.createReadStream(filePath);
 }
@@ -206,7 +284,7 @@ export async function getFileStream(filePath) {
 export async function downloadAllFiles(questionnaireId, res) {
   const questionnaire = await questionnaireRepo.findById(questionnaireId);
   if (!questionnaire) {
-    throw ApiError.notFound('Questionnaire not found');
+    throw ApiError.notFound('This form could not be found. The link may be out of date.');
   }
 
   const { items } = await responseRepo.find({ questionnaireId }, 1, 10000);
@@ -274,14 +352,14 @@ export async function downloadAllFiles(questionnaireId, res) {
 export async function exportResponses(questionnaireId) {
   const questionnaire = await questionnaireRepo.findById(questionnaireId);
   if (!questionnaire) {
-    throw ApiError.notFound('Questionnaire not found');
+    throw ApiError.notFound('This form could not be found. The link may be out of date.');
   }
 
   // Fetch all responses (up to a large limit)
   const { items } = await responseRepo.find({ questionnaireId }, 1, 50000);
 
   if (items.length === 0) {
-    throw ApiError.notFound('No responses to export for this form');
+    throw ApiError.notFound('This form has no responses yet, so there is nothing to export.');
   }
 
   // Build column definitions from the form's questions

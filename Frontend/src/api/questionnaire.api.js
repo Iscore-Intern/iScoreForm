@@ -38,6 +38,19 @@ export const submitQuestionnaireResponse = (id, payload) => {
 };
 
 /**
+ * Checks whether an employee has already answered a questionnaire, so the
+ * responder is told before they fill the form in rather than after.
+ * @param {string} id - Questionnaire ID
+ * @param {string} employeeId
+ * @returns {Promise<{ hasResponded: boolean }>}
+ */
+export const checkQuestionnaireResponse = (id, employeeId) => {
+  return axiosClient.get(`/questionnaires/${id}/responses/check`, {
+    params: { employeeId },
+  });
+};
+
+/**
  * Uploads a banner image for a questionnaire.
  * @param {string} id
  * @param {FormData} formData - Contains the 'banner' file

@@ -60,6 +60,19 @@ export const useQuestionnaireStore = create((set) => ({
     }
   },
 
+  // Deliberately leaves isLoading and error alone: this runs in the background
+  // while the responder is still filling the form, and flipping either would
+  // flash the error banner and disable the submit button. The server-side
+  // 409 is the real guard, so a failed check is treated as "not a duplicate".
+  checkDuplicate: async (id, employeeId) => {
+    try {
+      const data = await api.checkQuestionnaireResponse(id, employeeId);
+      return Boolean(data?.hasResponded);
+    } catch {
+      return false;
+    }
+  },
+
   uploadBanner: async (id, formData) => {
     set({ isLoading: true, error: null });
     try {

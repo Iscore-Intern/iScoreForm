@@ -18,7 +18,7 @@ export async function createQuestionnaire(data) {
       const validOptions = (question.options || []).filter((o) => o && o.trim());
       if (validOptions.length < 2) {
         throw ApiError.badRequest(
-          `Multiple-choice question "${question.text}" must have at least 2 options`,
+          `Please add at least two choices to the multiple-choice question "${question.text}".`,
         );
       }
     }
@@ -36,7 +36,7 @@ export async function createQuestionnaire(data) {
 export async function getQuestionnaireById(id) {
   const questionnaire = await questionnaireRepo.findById(id);
   if (!questionnaire) {
-    throw ApiError.notFound('Questionnaire not found');
+    throw ApiError.notFound('This form could not be found. The link may be out of date.');
   }
   return questionnaire;
 }
@@ -65,10 +65,10 @@ export async function updateQuestionnaire(id, data) {
   // Business rule: cannot update a closed questionnaire
   const existing = await questionnaireRepo.findById(id);
   if (!existing) {
-    throw ApiError.notFound('Questionnaire not found');
+    throw ApiError.notFound('This form could not be found. The link may be out of date.');
   }
   if (existing.status === 'closed') {
-    throw ApiError.badRequest('Cannot update a closed questionnaire');
+    throw ApiError.badRequest('This form is closed, so it can no longer be edited.');
   }
 
   // Re-validate multipleChoice options on update
@@ -78,7 +78,7 @@ export async function updateQuestionnaire(id, data) {
         const validOptions = (question.options || []).filter((o) => o && o.trim());
         if (validOptions.length < 2) {
           throw ApiError.badRequest(
-            `Multiple-choice question "${question.text}" must have at least 2 options`,
+            `Please add at least two choices to the multiple-choice question "${question.text}".`,
           );
         }
       }
@@ -89,7 +89,24 @@ export async function updateQuestionnaire(id, data) {
 }
 
 /**
- * Soft-deletes a questionnaire (sets status to 'closed').
+ * Brings a questionnaire back out of Recently Deleted.
+ * @param {string} id
+ * @returns {Promise<object>}
+ * @throws {ApiError} 404 if not found, 400 if it was not deleted.
+ */
+export async function restoreQuestionnaire(id) {
+  const existing = await questionnaireRepo.findById(id);
+  if (!existing) {
+    throw ApiError.notFound('This form could not be found. It may already have been removed for good.');
+  }
+  if (!existing.deletedAt) {
+    throw ApiError.badRequest('This form has not been deleted, so there is nothing to restore.');
+  }
+  return questionnaireRepo.restore(id);
+}
+
+/**
+ * Moves a questionnaire to Recently Deleted.
  * @param {string} id
  * @returns {Promise<object>}
  * @throws {ApiError} 404 if not found.
@@ -97,7 +114,7 @@ export async function updateQuestionnaire(id, data) {
 export async function deleteQuestionnaire(id) {
   const existing = await questionnaireRepo.findById(id);
   if (!existing) {
-    throw ApiError.notFound('Questionnaire not found');
+    throw ApiError.notFound('This form could not be found. The link may be out of date.');
   }
   return questionnaireRepo.softDelete(id);
 }

@@ -20,6 +20,7 @@ router.get('/', asyncHandler(controller.list));
 router.get('/:id', asyncHandler(controller.getById));
 router.put('/:id', validateRequest(updateQuestionnaireSchema), asyncHandler(controller.update));
 router.delete('/:id', asyncHandler(controller.remove));
+router.post('/:id/restore', asyncHandler(controller.restore));
 
 // Banner upload
 router.post(

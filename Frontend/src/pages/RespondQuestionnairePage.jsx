@@ -17,11 +17,17 @@ export default function RespondQuestionnairePage({ id }) {
   const [lastName, setLastName] = useState('');
   const [answers, setAnswers] = useState({});
   const [errors, setErrors] = useState({});
+  // The employee ID the server has told us already answered. Held separately
+  // from `errors` because handleSubmit rebuilds that object from scratch.
+  const [duplicateId, setDuplicateId] = useState('');
   const [done, setDone] = useState(false);
   const firstInvalidRef = useRef(null);
   const shouldFocus = useRef(false);
+  // The employee ID a background duplicate check was started for, so a slow
+  // reply about an ID the responder has since edited can be discarded.
+  const checkedIdRef = useRef('');
 
-  const { activeItem: form, isLoading, error: storeError, fetchQuestionnaireById, submitResponse, clearError } = useQuestionnaireStore();
+  const { activeItem: form, isLoading, error: storeError, fetchQuestionnaireById, submitResponse, checkDuplicate, clearError } = useQuestionnaireStore();
 
   useEffect(() => {
     fetchQuestionnaireById(id);
@@ -37,6 +43,31 @@ export default function RespondQuestionnairePage({ id }) {
 
   const setAnswer = (qId, value) => setAnswers((current) => ({ ...current, [qId]: value }));
 
+  // Editing the ID invalidates whatever the last check said about it.
+  const handleEmployeeIdChange = (event) => {
+    setEmployeeId(event.target.value);
+    setDuplicateId('');
+    setErrors((current) => {
+      if (!current.employeeId) return current;
+      const { employeeId: _removed, ...rest } = current;
+      return rest;
+    });
+  };
+
+  // Tell the responder they have already answered before they fill the rest in.
+  const handleEmployeeIdBlur = async () => {
+    const value = employeeId.trim();
+    checkedIdRef.current = value;
+    if (!value) return;
+
+    const hasResponded = await checkDuplicate(id, value);
+    // Ignore a reply for an ID that is no longer in the field.
+    if (!hasResponded || checkedIdRef.current !== value) return;
+
+    setDuplicateId(value);
+    setErrors((current) => ({ ...current, employeeId: t('validation.alreadySubmitted') }));
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (!form) return;
@@ -45,6 +76,8 @@ export default function RespondQuestionnairePage({ id }) {
     
     if (!employeeId.trim()) {
       nextErrors.employeeId = t('validation.employeeIdRequired') || 'Employee ID is required';
+    } else if (employeeId.trim() === duplicateId) {
+      nextErrors.employeeId = t('validation.alreadySubmitted');
     }
 
     if (!firstName.trim()) {
@@ -71,7 +104,7 @@ export default function RespondQuestionnairePage({ id }) {
       }
       
       if (!blank && question.type === 'file' && answer.type !== 'application/pdf') {
-        nextErrors[question._id] = 'Only PDF files are allowed';
+        nextErrors[question._id] = t('validation.pdfOnly');
       }
     });
 
@@ -106,7 +139,14 @@ export default function RespondQuestionnairePage({ id }) {
       await submitResponse(id, formData);
       setDone(true);
     } catch (err) {
-      // Store handles error
+      // The banner shows the server's message; point at the field too so it is
+      // obvious which answer needs changing.
+      if (err.status === 409) {
+        setDuplicateId(employeeId.trim());
+        setErrors({ employeeId: t('validation.alreadySubmitted') });
+        shouldFocus.current = true;
+      }
+      // Anything else is left to the store's banner.
     }
   };
 
@@ -162,7 +202,7 @@ export default function RespondQuestionnairePage({ id }) {
       
       <form onSubmit={handleSubmit} noValidate encType="multipart/form-data">
         {Object.keys(errors).length > 0 && (
-          <div className="form-alert" role="alert">{t('validation.answersHaveErrors') || 'Please fix the errors below'}</div>
+          <div className="form-alert" role="alert">{t('validation.fixHighlighted')}</div>
         )}
         {storeError && <div className="form-alert" role="alert">{storeError}</div>}
 
@@ -172,7 +212,8 @@ export default function RespondQuestionnairePage({ id }) {
             label={`${t('respond.employeeId') || 'Employee ID'} *`}
             value={employeeId}
             error={errors.employeeId}
-            onChange={(e) => setEmployeeId(e.target.value)}
+            onChange={handleEmployeeIdChange}
+            onBlur={handleEmployeeIdBlur}
             dir="auto"
           />
           <TextField

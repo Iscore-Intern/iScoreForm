@@ -22,5 +22,6 @@ router.get('/:id/wheel', asyncHandler(controller.wheel));
 router.post('/:id/draw', asyncHandler(controller.draw));
 router.post('/:id/draw/reset', asyncHandler(controller.resetDraw));
 router.delete('/:id', asyncHandler(controller.remove));
+router.post('/:id/restore', asyncHandler(controller.restore));
 
 export default router;

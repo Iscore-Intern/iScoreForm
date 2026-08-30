@@ -47,7 +47,15 @@ export async function update(req, res) {
  */
 export async function remove(req, res) {
   const draw = await prizeDrawService.deletePrizeDraw(req.params.id);
-  sendSuccess(res, draw, 'Prize draw closed');
+  sendSuccess(res, draw, 'Prize draw moved to Recently Deleted');
+}
+
+/**
+ * POST /api/prize-draws/:id/restore
+ */
+export async function restore(req, res) {
+  const draw = await prizeDrawService.restorePrizeDraw(req.params.id);
+  sendSuccess(res, draw, 'Prize draw restored');
 }
 
 /**
