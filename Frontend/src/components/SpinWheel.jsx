@@ -80,8 +80,12 @@ export default function SpinWheel({ segments, winnerIndex, spinToken, onSettled 
   const turnsRef = useRef(0);
   const settleTimer = useRef(null);
 
-  const count = Math.max(segments.length, 1);
-  const longestName = segments.reduce((max, segment) => Math.max(max, segment.name.length), 6);
+  const safeSegments = Array.isArray(segments) && segments.length > 0
+    ? segments
+    : [{ name: 'Ready to spin', employeeId: '' }];
+
+  const count = Math.max(safeSegments.length, 1);
+  const longestName = safeSegments.reduce((max, segment) => Math.max(max, (segment?.name || '').length), 6);
   const { segmentAngle, fontSize, maxChars, strokeWidth, showLabels } = metrics(count, longestName);
 
   useEffect(() => {
@@ -123,15 +127,19 @@ export default function SpinWheel({ segments, winnerIndex, spinToken, onSettled 
         viewBox="0 0 100 100"
         role="img"
         aria-label={`Prize wheel showing ${count} names`}
+        direction="ltr"
+        style={{ direction: 'ltr' }}
       >
         <g
+          direction="ltr"
           style={{
+            direction: 'ltr',
             transform: `rotate(${rotation}deg)`,
             transformOrigin: '50% 50%',
             transition: spinning ? `transform ${SPIN_MS}ms cubic-bezier(0.16, 1, 0.3, 1)` : 'none',
           }}
         >
-          {segments.map((segment, index) => {
+          {safeSegments.map((segment, index) => {
             const start = index * segmentAngle;
             const end = start + segmentAngle;
             const [x1, y1] = edgePoint(start, 48);
@@ -139,10 +147,12 @@ export default function SpinWheel({ segments, winnerIndex, spinToken, onSettled 
             const largeArc = segmentAngle > 180 ? 1 : 0;
             const mid = start + segmentAngle / 2;
             const isWinner = settledIndex === index;
+            const segName = segment?.name || '';
             const label =
-              segment.name.length > maxChars
-                ? `${segment.name.slice(0, maxChars - 1)}…`
-                : segment.name;
+              segName.length > maxChars
+                ? `${segName.slice(0, maxChars - 1)}…`
+                : segName;
+
 
             return (
               <g key={segment.entryId || index}>
@@ -166,6 +176,8 @@ export default function SpinWheel({ segments, winnerIndex, spinToken, onSettled 
                     fontWeight={isWinner ? 700 : 600}
                     dominantBaseline="middle"
                     textAnchor="start"
+                    direction="ltr"
+                    style={{ direction: 'ltr', unicodeBidi: 'plaintext' }}
                     /* Sit the label on its own spoke, reading from rim to hub. */
                     transform={`rotate(${mid} 50 50) translate(50 ${50 - LABEL_OUTER}) rotate(90)`}
                   >

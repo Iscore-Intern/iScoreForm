@@ -23,6 +23,23 @@ export async function checkDuplicate(req, res) {
 }
 
 /**
+ * POST /api/prize-draws/:id/entries/manual
+ */
+export async function createManual(req, res) {
+  const entry = await entryService.addManualEntry(req.params.id, req.body);
+  sendSuccess(res, entry, 'Entry added to prize draw', 201);
+}
+
+/**
+ * DELETE /api/prize-draws/:id/entries/:entryId
+ */
+export async function remove(req, res) {
+  const entry = await entryService.deleteEntry(req.params.id, req.params.entryId);
+  sendSuccess(res, entry, 'Entry removed from prize draw');
+}
+
+
+/**
  * GET /api/prize-draws/:id/entries
  */
 export async function list(req, res) {
@@ -34,3 +51,5 @@ export async function list(req, res) {
   const result = await entryService.listEntries(req.params.id, { page, limit, search });
   sendPaginated(res, result.items, result.total, result.page, result.limit);
 }
+
+

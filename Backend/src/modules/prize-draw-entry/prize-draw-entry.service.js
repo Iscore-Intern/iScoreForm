@@ -3,6 +3,7 @@
  * @module modules/prize-draw-entry/prize-draw-entry.service
  */
 
+import { Types } from 'mongoose';
 import ApiError from '../../utils/ApiError.js';
 import * as prizeDrawRepo from '../prize-draw/prize-draw.repository.js';
 import * as responseRepo from '../questionnaire-response/questionnaire-response.repository.js';
@@ -151,6 +152,96 @@ export async function submitEntry(prizeDrawId, data, files = []) {
 }
 
 /**
+ * Manually adds an entry to a prize draw by an administrator.
+ *
+ * @param {string} prizeDrawId
+ * @param {object} data - { name, employeeId, email, phone }
+ * @returns {Promise<object>}
+ * @throws {ApiError} If draw not found, closed, or duplicate employee ID.
+ */
+export async function addManualEntry(prizeDrawId, data) {
+  const draw = await prizeDrawRepo.findById(prizeDrawId);
+
+  if (!draw) {
+    throw ApiError.notFound('Prize draw not found');
+  }
+
+  if (draw.status === 'closed') {
+    throw ApiError.badRequest('Cannot add entries to a closed prize draw');
+  }
+
+  const name = (data.name || '').trim();
+  if (!name) {
+    throw ApiError.badRequest('Name is required');
+  }
+
+  let employeeId = (data.employeeId || '').trim();
+
+  // If a custom employee ID was given, check for duplicate within this draw
+  if (employeeId) {
+    const duplicate = await entryRepo.findByEmployeeId(prizeDrawId, employeeId);
+    if (duplicate) {
+      throw ApiError.conflict('This employee ID has already been entered into this prize draw');
+    }
+  } else {
+    // Generate a unique internal employee ID so the unique compound index does not clash
+    employeeId = `__manual_${new Types.ObjectId()}`;
+  }
+
+  try {
+    return await entryRepo.create({
+      prizeDrawId,
+      name,
+      employeeId,
+      email: (data.email || '').trim(),
+      phone: (data.phone || '').trim(),
+      consent: true,
+      isManual: true,
+      questionnaireResponseId: null,
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      throw ApiError.conflict('This employee ID has already been entered into this prize draw');
+    }
+    throw error;
+  }
+}
+
+/**
+ * Deletes an entry from a prize draw.
+ *
+ * @param {string} prizeDrawId
+ * @param {string} entryId
+ * @returns {Promise<object>}
+ * @throws {ApiError} If entry not found or has already won without draw reset.
+ */
+export async function deleteEntry(prizeDrawId, entryId) {
+  const draw = await prizeDrawRepo.findById(prizeDrawId);
+  if (!draw) {
+    throw ApiError.notFound('Prize draw not found');
+  }
+
+  const entry = await entryRepo.findById(entryId);
+  if (!entry || String(entry.prizeDrawId) !== String(prizeDrawId)) {
+    throw ApiError.notFound('Entry not found');
+  }
+
+  // Prevent removing an entrant who has already won in the current draw
+  const isWinner = (draw.winners || []).some((w) => String(w.entryId) === String(entryId));
+  if (isWinner) {
+    throw ApiError.badRequest('Cannot remove an entrant who has already won. Reset the draw first.');
+  }
+
+  const deleted = await entryRepo.deleteByIdAndDraw(prizeDrawId, entryId);
+
+  if (entry.questionnaireResponseId) {
+    await responseRepo.deleteById(entry.questionnaireResponseId).catch(() => {});
+  }
+
+  return deleted;
+}
+
+/**
  * Lists entries for a prize draw.
  * @param {string} prizeDrawId
  * @param {object} options - { page, limit, search }
@@ -166,3 +257,4 @@ export async function listEntries(prizeDrawId, { page = 1, limit = 10, search })
   const { items, total } = await entryRepo.findByPrizeDrawId(prizeDrawId, page, limit, search);
   return { items, total, page, limit };
 }
+

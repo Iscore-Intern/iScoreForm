@@ -172,6 +172,18 @@ export default function EnterPrizeDrawPage({ id }) {
     return <InvalidLinkPage />;
   }
 
+  // Manual draws are managed directly by an administrator.
+  if (form.entryMethod === 'manual') {
+    return (
+      <PageShell title={form.title} subtitle={form.description || undefined}>
+        <div className="notice">
+          <h2 className="notice__title">{t('respond.manualDrawTitle')}</h2>
+          <p className="notice__body">{t('respond.manualDrawBody')}</p>
+        </div>
+      </PageShell>
+    );
+  }
+
   // The draw only accepts entries inside its own window.
   const now = today();
   if (now < form.startDate.slice(0,10) || now >= form.endDate.slice(0,10)) {

@@ -203,12 +203,16 @@ export async function drawWinner(id) {
 
   const winningEntry = eligible[randomInt(eligible.length)];
 
+  const cleanEmployeeId = (empId) => (empId && !empId.startsWith('__manual_') ? empId : '');
+
+  const winningEmployeeId = cleanEmployeeId(winningEntry.employeeId);
+
   const updated = await prizeDrawRepo.pushWinnerIfSlotFree(id, {
     entryId: winningEntry._id,
     name: winningEntry.name,
     // $push skips subdocument validation, so an entry predating employee IDs
     // would otherwise store a winner with the field missing entirely.
-    employeeId: winningEntry.employeeId || '',
+    employeeId: winningEmployeeId,
     drawnAt: new Date(),
   });
 
@@ -226,14 +230,14 @@ export async function drawWinner(id) {
   const segments = eligible.map((entry) => ({
     entryId: String(entry._id),
     name: entry.name,
-    employeeId: entry.employeeId || '',
+    employeeId: cleanEmployeeId(entry.employeeId),
   }));
 
   return {
     winner: {
       entryId: String(winningEntry._id),
       name: winningEntry.name,
-      employeeId: winningEntry.employeeId || '',
+      employeeId: winningEmployeeId,
     },
     segments,
     winnerIndex: segments.findIndex((segment) => segment.entryId === String(winningEntry._id)),
@@ -283,13 +287,16 @@ export async function getWheel(id) {
   const wonIds = new Set((draw.winners || []).map((winner) => String(winner.entryId)));
   const eligible = entries.filter((entry) => !wonIds.has(String(entry._id)));
 
+  const cleanEmployeeId = (empId) => (empId && !empId.startsWith('__manual_') ? empId : '');
+
   return {
     segments: eligible.map((entry) => ({
       entryId: String(entry._id),
       name: entry.name,
-      employeeId: entry.employeeId || '',
+      employeeId: cleanEmployeeId(entry.employeeId),
     })),
     eligible: eligible.length,
     total: entries.length,
   };
 }
+

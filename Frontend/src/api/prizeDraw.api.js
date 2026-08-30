@@ -89,3 +89,24 @@ export const resetPrizeDrawWinners = (id) => {
 export const getPrizeDrawWheel = (id) => {
   return axiosClient.get(`/prize-draws/${id}/wheel`);
 };
+
+/**
+ * Manually adds an entry into a prize draw by the admin.
+ * @param {string} id - Prize Draw ID
+ * @param {Object} payload - { name, employeeId, email, phone }
+ * @returns {Promise<Object>}
+ */
+export const addManualPrizeDrawEntry = (id, payload) => {
+  return axiosClient.post(`/prize-draws/${id}/entries/manual`, payload);
+};
+
+/**
+ * Deletes an entry from a prize draw.
+ * @param {string} drawId - Prize Draw ID
+ * @param {string} entryId - Entry ID
+ * @returns {Promise<Object>}
+ */
+export const deletePrizeDrawEntry = (drawId, entryId) => {
+  return axiosClient.delete(`/prize-draws/${drawId}/entries/${entryId}`);
+};
+

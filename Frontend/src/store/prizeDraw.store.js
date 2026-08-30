@@ -10,6 +10,7 @@ export const usePrizeDrawStore = create((set) => ({
 
   // UI Actions
   clearError: () => set({ error: null }),
+  clearEntries: () => set({ entriesData: null }),
 
   // Async Actions
   fetchPrizeDrawById: async (id) => {
@@ -85,7 +86,29 @@ export const usePrizeDrawStore = create((set) => ({
     }
   },
 
-  clearEntries: () => set({ entriesData: null }),
+  addManualEntry: async (id, payload) => {
+    set({ isLoading: true, error: null });
+    try {
+      const data = await api.addManualPrizeDrawEntry(id, payload);
+      set({ isLoading: false });
+      return data;
+    } catch (error) {
+      set({ error: error.message, isLoading: false });
+      throw error;
+    }
+  },
+
+  deleteEntry: async (drawId, entryId) => {
+    set({ isLoading: true, error: null });
+    try {
+      const data = await api.deletePrizeDrawEntry(drawId, entryId);
+      set({ isLoading: false });
+      return data;
+    } catch (error) {
+      set({ error: error.message, isLoading: false });
+      throw error;
+    }
+  },
 
   fetchWheel: async (id) => {
     const data = await api.getPrizeDrawWheel(id);
@@ -123,3 +146,4 @@ export const usePrizeDrawStore = create((set) => ({
     }
   },
 }));
+

@@ -11,7 +11,7 @@ import { usePrizeDrawStore } from '../store/prizeDraw.store';
  * Every result comes from the server before the wheel moves — this component
  * never decides anything, it only reveals.
  */
-export default function DrawPanel({ drawId, draw, entryCount }) {
+export default function DrawPanel({ drawId, draw, entryCount, wheelRevision }) {
   const { t } = useLanguage();
   const { drawWinner, resetWinners, fetchWheel, isDrawing } = usePrizeDrawStore();
 
@@ -45,14 +45,17 @@ export default function DrawPanel({ drawId, draw, entryCount }) {
   // Populate the wheel with the real pool before anything is spun, so it shows
   // who is actually in the draw rather than an empty placeholder.
   const loadWheel = useCallback(() => {
+    if (!drawId) return;
     fetchWheel(drawId)
-      .then((data) => setIdleSegments(data.segments))
+      .then((data) => setIdleSegments(Array.isArray(data?.segments) ? data.segments : []))
       .catch(() => setIdleSegments([]));
   }, [drawId, fetchWheel]);
 
   useEffect(() => {
     loadWheel();
-  }, [loadWheel]);
+  }, [loadWheel, wheelRevision]);
+
+
 
   const handleSpin = async () => {
     setSpinError(null);

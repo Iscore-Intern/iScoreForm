@@ -64,3 +64,23 @@ export async function findByPrizeDrawId(prizeDrawId, page, limit, search) {
   ]);
   return { items, total };
 }
+
+/**
+ * Finds an entry by its unique ID.
+ * @param {string} id
+ * @returns {Promise<object|null>}
+ */
+export async function findById(id) {
+  return PrizeDrawEntry.findById(id).lean();
+}
+
+/**
+ * Deletes an entry by its unique ID and prize draw ID.
+ * @param {string} prizeDrawId
+ * @param {string} entryId
+ * @returns {Promise<object|null>}
+ */
+export async function deleteByIdAndDraw(prizeDrawId, entryId) {
+  return PrizeDrawEntry.findOneAndDelete({ _id: entryId, prizeDrawId }).lean();
+}
+

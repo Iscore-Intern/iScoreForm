@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import Button from '../components/form/Button';
 import DrawPanel from '../components/DrawPanel';
@@ -16,6 +16,22 @@ export default function PrizeDrawDashboardPage() {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [appliedSearch, setAppliedSearch] = useState('');
+  const [wheelRevision, setWheelRevision] = useState(0);
+
+  // Manual entry form state
+  const [name, setName] = useState('');
+  const [employeeId, setEmployeeId] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [showOptional, setShowOptional] = useState(false);
+  const [manualLoading, setManualLoading] = useState(false);
+  const [manualSuccess, setManualSuccess] = useState(null);
+  const [manualError, setManualError] = useState(null);
+  const nameInputRef = useRef(null);
+
+  // Delete entrant confirmation state
+  const [confirmDeleteEntry, setConfirmDeleteEntry] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const {
     activeItem: draw,
@@ -24,17 +40,22 @@ export default function PrizeDrawDashboardPage() {
     error,
     fetchPrizeDrawById,
     listEntries,
-    clearEntries,
+    addManualEntry,
+    deleteEntry,
   } = usePrizeDrawStore();
 
   useEffect(() => {
     fetchPrizeDrawById(id).catch(() => {});
-    return () => clearEntries();
-  }, [id, fetchPrizeDrawById, clearEntries]);
+    return () => {
+      usePrizeDrawStore.getState().clearEntries();
+    };
+  }, [id, fetchPrizeDrawById]);
 
   useEffect(() => {
     listEntries(id, { page, limit: PAGE_SIZE, search: appliedSearch || undefined }).catch(() => {});
   }, [id, page, appliedSearch, listEntries]);
+
+
 
   const applySearch = (event) => {
     event.preventDefault();
@@ -48,6 +69,72 @@ export default function PrizeDrawDashboardPage() {
     setPage(1);
   };
 
+  const handleAddManualEntry = async (event) => {
+    event.preventDefault();
+    if (!name.trim()) return;
+
+    setManualError(null);
+    setManualSuccess(null);
+    setManualLoading(true);
+
+    try {
+      await addManualEntry(id, {
+        name: name.trim(),
+        employeeId: employeeId.trim() || undefined,
+        email: email.trim() || undefined,
+        phone: phone.trim() || undefined,
+      });
+
+      const addedName = name.trim();
+      setName('');
+      setEmployeeId('');
+      setEmail('');
+      setPhone('');
+      setManualSuccess(t('prizeDashboard.addedSuccess', { name: addedName }));
+      setWheelRevision((rev) => rev + 1);
+
+      // Refresh entries list to show the new addition
+      await listEntries(id, { page, limit: PAGE_SIZE, search: appliedSearch || undefined });
+
+      // Automatically keep focus on name input for rapid consecutive entries
+      setTimeout(() => {
+        nameInputRef.current?.focus();
+      }, 50);
+    } catch (err) {
+      setManualError(err.message);
+    } finally {
+      setManualLoading(false);
+    }
+  };
+
+  const handleDeleteEntry = async () => {
+    if (!confirmDeleteEntry) return;
+    setDeleting(true);
+    try {
+      await deleteEntry(id, confirmDeleteEntry._id);
+      setConfirmDeleteEntry(null);
+      setWheelRevision((rev) => rev + 1);
+      await listEntries(id, { page, limit: PAGE_SIZE, search: appliedSearch || undefined });
+    } catch (err) {
+      setManualError(err.message);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  if (isLoading && !draw) {
+    return (
+      <PageShell title={t('prizeDashboard.title')} showToggle>
+        <div className="dashboard__bar">
+          <Button variant="ghost" onClick={() => navigate('/')}>
+            {t('prizeDashboard.back')}
+          </Button>
+        </div>
+        <p>{t('prizeDashboard.loading')}</p>
+      </PageShell>
+    );
+  }
+
   if (error) {
     return (
       <PageShell title={t('prizeDashboard.error')}>
@@ -59,10 +146,18 @@ export default function PrizeDrawDashboardPage() {
     );
   }
 
+
   const entries = entriesData?.items || [];
   const total = entriesData?.total ?? 0;
   const totalPages = entriesData?.totalPages || Math.ceil(total / PAGE_SIZE) || 1;
   const isGated = draw?.entryMethod === 'questionnaire';
+  const isManualDraw = draw?.entryMethod === 'manual';
+
+  const isEntryWinner = (entryId) =>
+    (draw?.winners || []).some((winner) => String(winner.entryId) === String(entryId));
+
+  const formatEmployeeId = (empId) =>
+    empId && !empId.startsWith('__manual_') ? empId : '—';
 
   return (
     <PageShell
@@ -80,7 +175,13 @@ export default function PrizeDrawDashboardPage() {
         </div>
       </div>
 
-      <DrawPanel drawId={id} draw={draw} entryCount={total} />
+      <DrawPanel drawId={id} draw={draw} entryCount={total} wheelRevision={wheelRevision} />
+
+      {isManualDraw && (
+        <p className="dashboard__note">
+          {t('prizeDashboard.manualModeNotice')}
+        </p>
+      )}
 
       {isGated && (
         <p className="dashboard__note">
@@ -90,6 +191,91 @@ export default function PrizeDrawDashboardPage() {
         </p>
       )}
 
+      {/* Manual Name Entry Section */}
+      <section className="manual-add">
+        <header className="manual-add__header">
+          <h3 className="manual-add__title">{t('prizeDashboard.manualAddTitle')}</h3>
+          <p className="manual-add__hint">{t('prizeDashboard.manualAddHint')}</p>
+        </header>
+
+        {manualError && (
+          <div className="form-alert" role="alert">
+            {manualError}
+          </div>
+        )}
+
+        {manualSuccess && (
+          <div className="manual-add__alert--success" role="status">
+            <span>{manualSuccess}</span>
+            <Button variant="ghost" className="btn--sm" onClick={() => setManualSuccess(null)}>
+              ✕
+            </Button>
+          </div>
+        )}
+
+        <form onSubmit={handleAddManualEntry} noValidate style={{ marginBlockStart: 'var(--space-3)' }}>
+          <div className="manual-add__row">
+            <TextField
+              ref={nameInputRef}
+              label={t('prizeDashboard.colName')}
+              placeholder={t('prizeDashboard.fullNamePlaceholder')}
+              value={name}
+              onChange={(event) => {
+                setName(event.target.value);
+                if (manualError) setManualError(null);
+              }}
+              dir="auto"
+              maxLength={120}
+              required
+            />
+            <div className="manual-add__actions">
+              <Button type="submit" disabled={manualLoading || !name.trim()}>
+                {manualLoading ? t('prizeDashboard.addingName') : t('prizeDashboard.addNameSubmit')}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setShowOptional((current) => !current)}
+              >
+                {showOptional
+                  ? t('prizeDashboard.hideOptional')
+                  : t('prizeDashboard.showOptional')}
+              </Button>
+            </div>
+          </div>
+
+          {showOptional && (
+            <div className="manual-add__optional-grid">
+              <TextField
+                label={t('prizeDashboard.colEmployeeId')}
+                placeholder={t('prizeDashboard.employeeIdPlaceholder')}
+                value={employeeId}
+                onChange={(event) => setEmployeeId(event.target.value)}
+                dir="auto"
+                maxLength={60}
+              />
+              <TextField
+                label={t('prizeDashboard.colEmail')}
+                placeholder={t('prizeDashboard.emailPlaceholder')}
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                maxLength={160}
+              />
+              <TextField
+                label={t('prizeDashboard.colPhone')}
+                placeholder={t('prizeDashboard.phonePlaceholder')}
+                type="tel"
+                value={phone}
+                onChange={(event) => setPhone(event.target.value)}
+                maxLength={40}
+              />
+            </div>
+          )}
+        </form>
+      </section>
+
+      {/* Filter and Search Section */}
       <form className="dashboard__filters" onSubmit={applySearch}>
         <TextField
           label={t('prizeDashboard.search')}
@@ -106,6 +292,7 @@ export default function PrizeDrawDashboardPage() {
         </div>
       </form>
 
+      {/* Entrants Data Table */}
       <div className="data-table__wrapper">
         {isLoading && !entriesData ? (
           <p>{t('prizeDashboard.loading')}</p>
@@ -121,25 +308,42 @@ export default function PrizeDrawDashboardPage() {
                 <th>{t('prizeDashboard.colPhone')}</th>
                 <th>{t('prizeDashboard.colDate')}</th>
                 {isGated && <th>{t('prizeDashboard.colQuestionnaire')}</th>}
+                <th>{t('prizeDashboard.colActions')}</th>
               </tr>
             </thead>
             <tbody>
-              {entries.map((entry) => (
-                <tr key={entry._id}>
-                  <td className="data-table__strong" dir="auto">{entry.name}</td>
-                  <td dir="auto">{entry.employeeId}</td>
-                  <td>{entry.email || '—'}</td>
-                  <td>{entry.phone || '—'}</td>
-                  <td>{new Date(entry.createdAt).toLocaleDateString()}</td>
-                  {isGated && (
-                    <td>
-                      {entry.questionnaireResponseId
-                        ? t('prizeDashboard.answered')
-                        : t('prizeDashboard.notAnswered')}
+              {entries.map((entry) => {
+                const won = isEntryWinner(entry._id);
+                return (
+                  <tr key={entry._id}>
+                    <td className="data-table__strong" dir="auto">
+                      {entry.name}
                     </td>
-                  )}
-                </tr>
-              ))}
+                    <td dir="auto">{formatEmployeeId(entry.employeeId)}</td>
+                    <td>{entry.email || '—'}</td>
+                    <td>{entry.phone || '—'}</td>
+                    <td>{new Date(entry.createdAt).toLocaleDateString()}</td>
+                    {isGated && (
+                      <td>
+                        {entry.questionnaireResponseId
+                          ? t('prizeDashboard.answered')
+                          : t('prizeDashboard.notAnswered')}
+                      </td>
+                    )}
+                    <td>
+                      <Button
+                        variant="danger-ghost"
+                        className="btn--sm"
+                        disabled={won}
+                        onClick={() => setConfirmDeleteEntry(entry)}
+                        title={won ? t('prizeDashboard.cannotDeleteWinner') : t('prizeDashboard.deleteEntry')}
+                      >
+                        {t('prizeDashboard.deleteEntry')}
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}
@@ -165,6 +369,29 @@ export default function PrizeDrawDashboardPage() {
           </Button>
         </div>
       )}
+
+      {/* Delete Confirmation Modal */}
+      {confirmDeleteEntry && (
+        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="delete-entry-title">
+          <div className="modal__panel">
+            <h3 className="modal__title" id="delete-entry-title">
+              {t('prizeDashboard.deleteModalTitle')}
+            </h3>
+            <p className="modal__body">
+              {t('prizeDashboard.deleteConfirm', { name: confirmDeleteEntry.name })}
+            </p>
+            <div className="modal__actions">
+              <Button variant="ghost" onClick={() => setConfirmDeleteEntry(null)} disabled={deleting}>
+                {t('prizeDashboard.deleteCancel')}
+              </Button>
+              <Button variant="danger-ghost" onClick={handleDeleteEntry} disabled={deleting}>
+                {deleting ? t('prizeDashboard.deletingEntry') : t('prizeDashboard.deleteEntry')}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </PageShell>
   );
 }
+
