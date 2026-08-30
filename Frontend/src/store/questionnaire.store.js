@@ -73,6 +73,18 @@ export const useQuestionnaireStore = create((set) => ({
     }
   },
 
+  updateQuestionnaire: async (id, payload) => {
+    set({ isLoading: true, error: null });
+    try {
+      const data = await api.updateQuestionnaire(id, payload);
+      set({ activeItem: data, isLoading: false });
+      return data;
+    } catch (error) {
+      set({ error: error.message, isLoading: false });
+      throw error;
+    }
+  },
+
   uploadBanner: async (id, formData) => {
     set({ isLoading: true, error: null });
     try {

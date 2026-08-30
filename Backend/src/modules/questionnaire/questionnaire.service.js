@@ -67,6 +67,9 @@ export async function updateQuestionnaire(id, data) {
   if (!existing) {
     throw ApiError.notFound('This form could not be found. The link may be out of date.');
   }
+  if (existing.deletedAt) {
+    throw ApiError.badRequest('This form is in Recently Deleted. Restore it before editing.');
+  }
   if (existing.status === 'closed') {
     throw ApiError.badRequest('This form is closed, so it can no longer be edited.');
   }

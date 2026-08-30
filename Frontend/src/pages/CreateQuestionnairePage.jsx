@@ -16,21 +16,68 @@ const newQuestion = () => ({ id: crypto.randomUUID(), text: '', type: 'short', i
 
 const emptyForm = () => ({ title: '', description: '', endDate: '', formType: 'standard', questions: [newQuestion()] });
 
-import { useNavigate } from 'react-router-dom';
+/** Turns a saved questionnaire into the shape this editor works in. */
+const formFromApi = (data) => ({
+  title: data.title || '',
+  description: data.description || '',
+  endDate: data.endDate ? new Date(data.endDate).toISOString().slice(0, 10) : '',
+  formType: data.formType || 'standard',
+  questions: (data.questions || []).map((question) => ({
+    id: question._id || crypto.randomUUID(),
+    text: question.text || '',
+    type: question.type || 'short',
+    isRequired: Boolean(question.isRequired),
+    options: (question.options || []).map((value) => ({ id: crypto.randomUUID(), value })),
+  })),
+});
+
+import { useNavigate, useParams } from 'react-router-dom';
 
 export default function CreateQuestionnairePage() {
   const navigate = useNavigate();
+  const { id: editId } = useParams();
+  const isEditing = Boolean(editId);
   const { t } = useLanguage();
   const [values, setValues] = useState(emptyForm);
   const [bannerFile, setBannerFile] = useState(null);
   const [errors, setErrors] = useState({});
   const [saved, setSaved] = useState(null);
   const [bannerError, setBannerError] = useState(null);
+  // How many people have already answered, so the warning can say so before
+  // a question is renamed out from under their stored answers.
+  const [replyCount, setReplyCount] = useState(0);
+  const [loadFailed, setLoadFailed] = useState(false);
   const firstInvalidRef = useRef(null);
   const fileInputRef = useRef(null);
   const shouldFocus = useRef(false);
 
-  const { createQuestionnaire, uploadBanner, isLoading, error: storeError, clearError } = useQuestionnaireStore();
+  const {
+    createQuestionnaire,
+    updateQuestionnaire,
+    fetchQuestionnaireById,
+    listResponses,
+    uploadBanner,
+    isLoading,
+    error: storeError,
+    clearError,
+  } = useQuestionnaireStore();
+
+  // Editing: pull the saved form in and fill the editor with it.
+  useEffect(() => {
+    if (!isEditing) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const data = await fetchQuestionnaireById(editId);
+        if (!cancelled) setValues(formFromApi(data));
+        const page = await listResponses(editId, { page: 1, limit: 1 }).catch(() => null);
+        if (!cancelled && page) setReplyCount(page.total || 0);
+      } catch {
+        if (!cancelled) setLoadFailed(true);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [isEditing, editId, fetchQuestionnaireById, listResponses]);
 
   useEffect(() => {
     if (shouldFocus.current && firstInvalidRef.current) {
@@ -105,7 +152,9 @@ export default function CreateQuestionnairePage() {
     };
 
     try {
-      const data = await createQuestionnaire(payload);
+      const data = isEditing
+        ? await updateQuestionnaire(editId, payload)
+        : await createQuestionnaire(payload);
       
       // Upload banner if selected
       if (bannerFile) {
@@ -126,6 +175,10 @@ export default function CreateQuestionnairePage() {
   };
 
   const reset = () => {
+    if (isEditing) {
+      navigate(`/form/questionnaire/${editId}`);
+      return;
+    }
     setValues(emptyForm());
     setBannerFile(null);
     setErrors({});
@@ -135,14 +188,29 @@ export default function CreateQuestionnairePage() {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
+  if (loadFailed) {
+    return (
+      <PageShell title={t('questionnaire.editTitle')} showToggle>
+        <div className="form-alert" role="alert">{storeError || t('overview.loadFailed')}</div>
+        <div style={{ marginTop: '1rem' }}>
+          <Button onClick={() => navigate('/')}>{t('overview.back')}</Button>
+        </div>
+      </PageShell>
+    );
+  }
+
   if (saved) {
     return (
-      <PageShell title={t('questionnaire.pageTitle')} showToggle>
+      <PageShell title={isEditing ? t('questionnaire.editTitle') : t('questionnaire.pageTitle')} showToggle>
         <div className="success">
           <div className="success__badge" aria-hidden="true">✓</div>
-          <h2 className="success__title">{t('questionnaire.successTitle')}</h2>
+          <h2 className="success__title">
+            {isEditing ? t('questionnaire.savedTitle') : t('questionnaire.successTitle')}
+          </h2>
           <p className="success__body">
-            {t('questionnaire.successBody', { title: saved.title, count: saved.questions.length })}
+            {isEditing
+              ? t('questionnaire.savedBody', { title: saved.title })
+              : t('questionnaire.successBody', { title: saved.title, count: saved.questions.length })}
           </p>
           {bannerError && (
             <div className="form-alert" role="alert" style={{ marginBottom: '1rem', backgroundColor: '#fff3cd', color: '#856404', borderColor: '#ffeeba' }}>
@@ -151,8 +219,16 @@ export default function CreateQuestionnairePage() {
           )}
           <ShareLink url={buildFormUrl(saved._id, 'questionnaire')} />
           <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', marginTop: '1rem' }}>
-            <Button onClick={reset}>{t('common.createAnother')}</Button>
-            <Button variant="secondary" onClick={() => navigate(`/responses/${saved._id}`)}>View Responses</Button>
+            {isEditing ? (
+              <Button onClick={() => navigate(`/form/questionnaire/${saved._id}`)}>
+                {t('overview.backToForm')}
+              </Button>
+            ) : (
+              <Button onClick={reset}>{t('common.createAnother')}</Button>
+            )}
+            <Button variant="secondary" onClick={() => navigate(`/responses/${saved._id}`)}>
+              {t('formsList.viewResponses')}
+            </Button>
           </div>
         </div>
       </PageShell>
@@ -165,13 +241,28 @@ export default function CreateQuestionnairePage() {
 
   return (
     <PageShell
-      title={t('questionnaire.pageTitle')}
-      subtitle={t('questionnaire.pageSubtitle')}
+      title={isEditing ? t('questionnaire.editTitle') : t('questionnaire.pageTitle')}
+      subtitle={isEditing ? t('questionnaire.editSubtitle') : t('questionnaire.pageSubtitle')}
       showToggle
     >
+      {isEditing && (
+        <div style={{ marginBottom: '1.5rem' }}>
+          <Button variant="ghost" onClick={() => navigate(`/form/questionnaire/${editId}`)}>
+            {t('overview.backToForm')}
+          </Button>
+        </div>
+      )}
+
       <form onSubmit={handleSubmit} noValidate>
         {hasErrors(errors) && <div className="form-alert" role="alert">{t('validation.formHasErrors')}</div>}
         {storeError && <div className="form-alert" role="alert">{storeError}</div>}
+
+        {isEditing && replyCount > 0 && (
+          <div className="notice" role="status" style={{ marginBottom: '1.5rem' }}>
+            <h2 className="notice__title">{t('questionnaire.editWarnTitle', { count: replyCount })}</h2>
+            <p className="notice__body">{t('questionnaire.editWarnBody')}</p>
+          </div>
+        )}
 
         <FormSection title={t('questionnaire.basicSection')} icon="document">
           <TextField
@@ -258,10 +349,14 @@ export default function CreateQuestionnairePage() {
 
         <div className="form-actions">
           <Button type="submit" disabled={isLoading}>
-            {isLoading ? 'Creating...' : t('questionnaire.submit')}
+            {isLoading
+              ? t('common.saving')
+              : isEditing
+                ? t('questionnaire.saveChanges')
+                : t('questionnaire.submit')}
           </Button>
           <Button variant="ghost" onClick={reset} disabled={isLoading}>
-            {t('common.cancel')}
+            {isEditing ? t('common.discard') : t('common.cancel')}
           </Button>
         </div>
       </form>

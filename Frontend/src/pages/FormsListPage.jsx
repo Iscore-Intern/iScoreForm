@@ -3,20 +3,15 @@ import Button from '../components/form/Button';
 import PageShell from '../components/layout/PageShell';
 import { useFormsStore } from '../store/forms.store';
 import { useLanguage } from '../i18n/LanguageContext';
-import { buildFormUrl } from '../utils/formLink';
 import { useNavigate } from 'react-router-dom';
 
 const cell = { padding: '0.75rem' };
 const headCell = { textAlign: 'left', padding: '0.75rem', borderBottom: '2px solid #eee' };
-const actionButton = { padding: '0.25rem 0.5rem' };
 
 export default function FormsListPage() {
   const navigate = useNavigate();
   const { t } = useLanguage();
   const [page, setPage] = useState(1);
-  const [copiedId, setCopiedId] = useState(null);
-  // The form awaiting delete confirmation, so nothing is removed on one click.
-  const [pendingDelete, setPendingDelete] = useState(null);
   const [showDeleted, setShowDeleted] = useState(false);
   const [notice, setNotice] = useState('');
 
@@ -27,12 +22,9 @@ export default function FormsListPage() {
     error,
     listForms,
     listDeletedForms,
-    deleteForm,
     restoreForm,
   } = useFormsStore();
 
-  // Both lists are refreshed together: deleting or restoring moves a form from
-  // one to the other, so a stale count in the toggle would be misleading.
   const refresh = useCallback(async () => {
     await Promise.all([listForms({ page, limit: 10 }), listDeletedForms()]);
   }, [page, listForms, listDeletedForms]);
@@ -41,28 +33,28 @@ export default function FormsListPage() {
     refresh();
   }, [refresh]);
 
-  const handleCopyLink = (form) => {
-    const type = form.formType === 'prizeDraw' ? 'prizeDraw' : 'questionnaire';
-    const url = buildFormUrl(form._id, type);
-    navigator.clipboard.writeText(url).then(() => {
-      setCopiedId(form._id);
-      setTimeout(() => setCopiedId(null), 2000);
-    });
-  };
+  // Each row opens the form's own screen, where editing, responses, the share
+  // link and deleting all live. Keeping the row to title and meta is what lets
+  // it stay a single line.
+  const openForm = (form) => navigate(`/form/${form.formType === 'prizeDraw' ? 'prizeDraw' : 'questionnaire'}/${form._id}`);
 
-  const handleDelete = async () => {
-    const form = pendingDelete;
-    setPendingDelete(null);
-    try {
-      await deleteForm(form._id, form.formType);
-      setNotice(t('formsList.deleted', { title: form.title }));
-      await refresh();
-    } catch {
-      // The store holds the message; the alert below shows it.
-    }
-  };
+  const rowProps = (form) => ({
+    onClick: () => openForm(form),
+    onKeyDown: (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        openForm(form);
+      }
+    },
+    role: 'button',
+    tabIndex: 0,
+    'aria-label': t('formsList.openForm', { title: form.title }),
+    className: 'forms-row',
+    style: { borderBottom: '1px solid #ddd', cursor: 'pointer' },
+  });
 
-  const handleRestore = async (form) => {
+  const handleRestore = async (event, form) => {
+    event.stopPropagation();
     try {
       await restoreForm(form._id, form.formType);
       setNotice(t('formsList.restored', { title: form.title }));
@@ -79,19 +71,6 @@ export default function FormsListPage() {
         ? 'Survey'
         : t('formsList.typeQuestionnaire');
 
-  const openDashboard = (form) => {
-    if (form.formType === 'survey') navigate(`/survey-dashboard/${form._id}`);
-    else if (form.formType === 'prizeDraw') navigate(`/prize-dashboard/${form._id}`);
-    else navigate(`/responses/${form._id}`);
-  };
-
-  const dashboardLabel = (form) =>
-    form.formType === 'survey'
-      ? 'Survey Dashboard'
-      : form.formType === 'prizeDraw'
-        ? t('formsList.viewEntries')
-        : t('formsList.viewResponses');
-
   if (error && !formsData) {
     return <PageShell title={t('formsList.error')}><div className="form-alert">{error}</div></PageShell>;
   }
@@ -101,18 +80,11 @@ export default function FormsListPage() {
 
   return (
     <PageShell title={t('formsList.title')} showToggle>
-      {pendingDelete && (
-        <div className="notice" style={{ marginBottom: '1.5rem' }}>
-          <h2 className="notice__title">{t('formsList.deleteTitle', { title: pendingDelete.title })}</h2>
-          <p className="notice__body">{t('formsList.deleteBody', { days: retentionDays })}</p>
-          <div style={{ display: 'flex', gap: '0.75rem', marginTop: '1rem' }}>
-            <Button onClick={handleDelete}>{t('formsList.deleteConfirm')}</Button>
-            <Button variant="secondary" onClick={() => setPendingDelete(null)}>
-              {t('formsList.deleteCancel')}
-            </Button>
-          </div>
-        </div>
-      )}
+      <style>{`
+        .forms-row:hover { background: rgba(80, 57, 150, .045); }
+        .forms-row:focus-visible { outline: 2px solid #503996; outline-offset: -2px; }
+        .forms-row .chevron { color: #9a93b0; font-size: 1.15rem; line-height: 1; }
+      `}</style>
 
       {notice && <div className="form-alert" role="status" style={{ marginBottom: '1.5rem' }}>{notice}</div>}
       {error && <div className="form-alert" role="alert" style={{ marginBottom: '1.5rem' }}>{error}</div>}
@@ -156,7 +128,7 @@ export default function FormsListPage() {
                 </thead>
                 <tbody>
                   {deletedItems.map((form) => (
-                    <tr key={form._id + form.formType} style={{ borderBottom: '1px solid #ddd' }}>
+                    <tr key={form._id + form.formType} {...rowProps(form)}>
                       <td style={{ ...cell, fontWeight: 'bold' }}>{form.title}</td>
                       <td style={{ ...cell, textTransform: 'capitalize' }}>{typeLabel(form)}</td>
                       <td style={cell}>{new Date(form.deletedAt).toLocaleDateString()}</td>
@@ -165,14 +137,13 @@ export default function FormsListPage() {
                           ? t('formsList.lastDay')
                           : t('formsList.daysLeft', { count: form.daysLeft })}
                       </td>
-                      <td style={{ ...cell, display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                        <Button variant="ghost" style={actionButton} onClick={() => handleRestore(form)}>
+                      <td style={cell}>
+                        <Button
+                          variant="ghost"
+                          style={{ padding: '0.25rem 0.5rem' }}
+                          onClick={(event) => handleRestore(event, form)}
+                        >
                           {t('formsList.restore')}
-                        </Button>
-                        {/* Still readable while it sits here, which is the point
-                            of the retention window. */}
-                        <Button variant="ghost" style={actionButton} onClick={() => openDashboard(form)}>
-                          {dashboardLabel(form)}
                         </Button>
                       </td>
                     </tr>
@@ -198,12 +169,12 @@ export default function FormsListPage() {
                     <th style={headCell}>{t('formsList.tableStatus')}</th>
                     <th style={headCell}>{t('formsList.tableDate')}</th>
                     <th style={headCell}>{t('formsList.tableEndDate')}</th>
-                    <th style={headCell}>{t('formsList.tableActions')}</th>
+                    <th style={headCell} aria-label={t('formsList.tableActions')}></th>
                   </tr>
                 </thead>
                 <tbody>
                   {formsData?.items?.map((form) => (
-                    <tr key={form._id + form.formType} style={{ borderBottom: '1px solid #ddd' }}>
+                    <tr key={form._id + form.formType} {...rowProps(form)}>
                       <td style={{ ...cell, fontWeight: 'bold' }}>{form.title}</td>
                       <td style={{ ...cell, textTransform: 'capitalize' }}>{typeLabel(form)}</td>
                       <td style={{ ...cell, textTransform: 'capitalize' }}>{form.status}</td>
@@ -211,20 +182,8 @@ export default function FormsListPage() {
                       <td style={cell}>
                         {form.endDate ? new Date(form.endDate).toLocaleDateString() : '-'}
                       </td>
-                      <td style={{ ...cell, display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                        <Button variant="ghost" style={actionButton} onClick={() => handleCopyLink(form)}>
-                          {copiedId === form._id ? t('formsList.copied') : t('formsList.copyLink')}
-                        </Button>
-                        <Button variant="ghost" style={actionButton} onClick={() => openDashboard(form)}>
-                          {dashboardLabel(form)}
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          style={actionButton}
-                          onClick={() => { setPendingDelete(form); setNotice(''); }}
-                        >
-                          {t('formsList.delete')}
-                        </Button>
+                      <td style={{ ...cell, textAlign: 'right' }}>
+                        <span className="chevron" aria-hidden="true">›</span>
                       </td>
                     </tr>
                   ))}

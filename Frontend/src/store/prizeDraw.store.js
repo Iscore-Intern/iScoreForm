@@ -36,6 +36,18 @@ export const usePrizeDrawStore = create((set) => ({
     }
   },
 
+  updatePrizeDraw: async (id, payload) => {
+    set({ isLoading: true, error: null });
+    try {
+      const data = await api.updatePrizeDraw(id, payload);
+      set({ activeItem: data, isLoading: false });
+      return data;
+    } catch (error) {
+      set({ error: error.message, isLoading: false });
+      throw error;
+    }
+  },
+
   submitEntry: async (id, payload) => {
     set({ isLoading: true, error: null });
     try {

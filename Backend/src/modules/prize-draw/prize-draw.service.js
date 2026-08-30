@@ -101,6 +101,9 @@ export async function updatePrizeDraw(id, data) {
   if (existing.status === 'closed') {
     throw ApiError.badRequest('This prize draw is closed, so it can no longer be edited.');
   }
+  if (existing.deletedAt) {
+    throw ApiError.badRequest('This prize draw is in Recently Deleted. Restore it before editing.');
+  }
 
   // Validate date range if either date is being updated
   const startDate = data.startDate ? new Date(data.startDate) : existing.startDate;

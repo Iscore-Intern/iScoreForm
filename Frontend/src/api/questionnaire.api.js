@@ -19,6 +19,16 @@ export const listQuestionnaires = (params) => {
 };
 
 /**
+ * Saves changes to an existing questionnaire.
+ * @param {string} id
+ * @param {Object} payload - Only the fields being changed.
+ * @returns {Promise<Object>}
+ */
+export const updateQuestionnaire = (id, payload) => {
+  return axiosClient.put(`/questionnaires/${id}`, payload);
+};
+
+/**
  * Gets a single questionnaire by ID.
  * @param {string} id 
  * @returns {Promise<Object>}

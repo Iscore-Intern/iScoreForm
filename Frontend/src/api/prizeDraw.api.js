@@ -19,6 +19,16 @@ export const getPrizeDrawById = (id) => {
 };
 
 /**
+ * Saves changes to an existing prize draw.
+ * @param {string} id
+ * @param {Object} payload - Only the fields being changed.
+ * @returns {Promise<Object>}
+ */
+export const updatePrizeDraw = (id, payload) => {
+  return axiosClient.put(`/prize-draws/${id}`, payload);
+};
+
+/**
  * Enters a prize draw.
  * @param {string} id - Prize Draw ID
  * @param {FormData} payload - name, employeeId, email, phone, consent, and
