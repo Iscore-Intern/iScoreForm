@@ -127,10 +127,10 @@ export const usePrizeDrawStore = create((set) => ({
       });
       return data;
     } catch (error) {
-      set({ error: error.message });
       throw error;
     }
   },
+
 
 
   uploadExcelEntries: async (id, file) => {
