@@ -102,5 +102,26 @@ export async function insertMany(entries) {
   return PrizeDrawEntry.insertMany(entries);
 }
 
+/**
+ * Updates an entry by its unique ID.
+ * @param {string} id
+ * @param {object} data
+ * @returns {Promise<object|null>}
+ */
+export async function updateById(id, data) {
+  return PrizeDrawEntry.findByIdAndUpdate(id, data, { new: true, runValidators: true }).lean();
+}
+
+/**
+ * Updates multiple entries matching a filter.
+ * @param {object} filter
+ * @param {object} update
+ * @returns {Promise<object>}
+ */
+export async function updateMany(filter, update) {
+  return PrizeDrawEntry.updateMany(filter, update);
+}
+
+
 
 

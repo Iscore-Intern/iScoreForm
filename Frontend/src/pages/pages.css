@@ -1082,5 +1082,75 @@
   overflow-y: auto;
 }
 
+/* Eligibility Toggle Button in Data Table */
+.eligibility-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: all 0.2s ease-in-out;
+  background: transparent;
+  white-space: nowrap;
+}
+
+.eligibility-btn:focus-visible {
+  outline: 2px solid #503996;
+  outline-offset: 2px;
+}
+
+.eligibility-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.eligibility-btn--eligible {
+  background: rgba(16, 185, 129, 0.1);
+  color: #059669;
+  border-color: rgba(16, 185, 129, 0.25);
+}
+
+.eligibility-btn--eligible:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: #059669;
+}
+
+.eligibility-btn--blocked {
+  background: rgba(239, 68, 68, 0.1);
+  color: #dc2626;
+  border-color: rgba(239, 68, 68, 0.25);
+}
+
+.eligibility-btn--blocked:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: #dc2626;
+}
+
+.eligibility-btn__indicator {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: currentColor;
+}
+
+.badge--winner {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 12px;
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  background: rgba(255, 209, 102, 0.25);
+  color: #b45309;
+  border: 1px solid rgba(255, 209, 102, 0.6);
+}
+
+
 
 

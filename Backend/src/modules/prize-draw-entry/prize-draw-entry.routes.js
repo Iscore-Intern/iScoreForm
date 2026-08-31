@@ -41,9 +41,12 @@ router.get('/template', asyncHandler(controller.downloadTemplate));
 
 router.get('/', asyncHandler(controller.list));
 router.get('/check', asyncHandler(controller.checkDuplicate));
+router.patch('/batch-block', asyncHandler(controller.batchBlock));
+router.patch('/:entryId/toggle-block', asyncHandler(controller.toggleBlock));
 router.delete('/:entryId', asyncHandler(controller.remove));
 
 export default router;
+
 
 
 

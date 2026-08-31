@@ -193,15 +193,24 @@ export async function drawWinner(id) {
   }
 
   const wonIds = new Set(alreadyDrawn.map((winner) => String(winner.entryId)));
-  const eligible = entries.filter((entry) => !wonIds.has(String(entry._id)));
+  const nonWonEntries = entries.filter((entry) => !wonIds.has(String(entry._id)));
 
-  if (eligible.length === 0) {
+  if (nonWonEntries.length === 0) {
     throw ApiError.badRequest(
       'Everyone who entered has already won a slot, so there is nobody left to draw.',
     );
   }
 
-  const winningEntry = eligible[randomInt(eligible.length)];
+  // Filter candidates who are not excluded/blocked from winning
+  const eligibleCandidates = nonWonEntries.filter((entry) => !entry.isBlocked);
+
+  if (eligibleCandidates.length === 0) {
+    throw ApiError.badRequest(
+      'No eligible participants available to win (all remaining participants are marked as excluded from winning).',
+    );
+  }
+
+  const winningEntry = eligibleCandidates[randomInt(eligibleCandidates.length)];
 
   const cleanEmployeeId = (empId) => (empId && !empId.startsWith('__manual_') ? empId : '');
 
@@ -224,10 +233,9 @@ export async function drawWinner(id) {
     );
   }
 
-  // Every eligible entrant gets a wedge, in a stable order, so the wheel is a
-  // true picture of the pool rather than a sample of it. Anyone who already
-  // won an earlier slot is absent, which is why it shrinks between spins.
-  const segments = eligible.map((entry) => ({
+  // Every non-won entrant gets a wedge on the wheel (including excluded entrants,
+  // so their presence is completely stealthy and seamless to viewers).
+  const segments = nonWonEntries.map((entry) => ({
     entryId: String(entry._id),
     name: entry.name,
     employeeId: cleanEmployeeId(entry.employeeId),
@@ -285,18 +293,19 @@ export async function getWheel(id) {
 
   const { items: entries } = await entryRepo.findByPrizeDrawId(id, 1, 100000);
   const wonIds = new Set((draw.winners || []).map((winner) => String(winner.entryId)));
-  const eligible = entries.filter((entry) => !wonIds.has(String(entry._id)));
+  const nonWonEntries = entries.filter((entry) => !wonIds.has(String(entry._id)));
 
   const cleanEmployeeId = (empId) => (empId && !empId.startsWith('__manual_') ? empId : '');
 
   return {
-    segments: eligible.map((entry) => ({
+    segments: nonWonEntries.map((entry) => ({
       entryId: String(entry._id),
       name: entry.name,
       employeeId: cleanEmployeeId(entry.employeeId),
     })),
-    eligible: eligible.length,
+    eligible: nonWonEntries.filter((e) => !e.isBlocked).length,
     total: entries.length,
   };
 }
+
 

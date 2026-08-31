@@ -472,4 +472,50 @@ export async function generateSampleExcelTemplate() {
   };
 }
 
+/**
+ * Toggles or updates the blocked/excluded status of an entrant.
+ * @param {string} prizeDrawId
+ * @param {string} entryId
+ * @param {boolean} [isBlocked] - Optional explicit boolean, or toggles current if omitted.
+ * @returns {Promise<object>}
+ * @throws {ApiError} 404 if draw or entry not found.
+ */
+export async function toggleBlockEntry(prizeDrawId, entryId, isBlocked) {
+  const draw = await prizeDrawRepo.findById(prizeDrawId);
+  if (!draw) {
+    throw ApiError.notFound('This prize draw could not be found.');
+  }
+
+  const entry = await entryRepo.findById(entryId);
+  if (!entry || String(entry.prizeDrawId) !== String(prizeDrawId)) {
+    throw ApiError.notFound('This entry could not be found in this prize draw.');
+  }
+
+  const newBlockedStatus = typeof isBlocked === 'boolean' ? isBlocked : !entry.isBlocked;
+  return entryRepo.updateById(entryId, { isBlocked: newBlockedStatus });
+}
+
+/**
+ * Bulk updates the blocked/excluded status of multiple entries in a draw.
+ * @param {string} prizeDrawId
+ * @param {string[]} entryIds
+ * @param {boolean} isBlocked
+ * @returns {Promise<{ updatedCount: number }>}
+ * @throws {ApiError} 404 if draw not found.
+ */
+export async function batchSetBlockStatus(prizeDrawId, entryIds, isBlocked) {
+  const draw = await prizeDrawRepo.findById(prizeDrawId);
+  if (!draw) {
+    throw ApiError.notFound('This prize draw could not be found.');
+  }
+
+  const result = await entryRepo.updateMany(
+    { prizeDrawId, _id: { $in: entryIds } },
+    { $set: { isBlocked: Boolean(isBlocked) } },
+  );
+
+  return { updatedCount: result.modifiedCount || 0 };
+}
+
+
 

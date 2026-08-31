@@ -49,9 +49,13 @@ export default function PrizeDrawDashboardPage() {
     listEntries,
     addManualEntry,
     deleteEntry,
+    toggleEntryBlock,
     uploadExcelEntries,
     downloadTemplate,
   } = usePrizeDrawStore();
+
+  const [togglingEntryId, setTogglingEntryId] = useState(null);
+
 
 
   useEffect(() => {
@@ -132,7 +136,21 @@ export default function PrizeDrawDashboardPage() {
     }
   };
 
+  const handleToggleBlock = async (entry) => {
+    if (togglingEntryId || isEntryWinner(entry._id)) return;
+    setTogglingEntryId(entry._id);
+    try {
+      await toggleEntryBlock(id, entry._id);
+      setWheelRevision((rev) => rev + 1);
+    } catch (err) {
+      setManualError(err.message);
+    } finally {
+      setTogglingEntryId(null);
+    }
+  };
+
   const handleFileSelect = async (file) => {
+
     if (!file) return;
     setExcelError(null);
     setExcelSuccess(null);
@@ -430,12 +448,14 @@ export default function PrizeDrawDashboardPage() {
                 <th>{t('prizeDashboard.colPhone')}</th>
                 <th>{t('prizeDashboard.colDate')}</th>
                 {isGated && <th>{t('prizeDashboard.colQuestionnaire')}</th>}
+                <th>{t('prizeDashboard.colEligibility')}</th>
                 <th>{t('prizeDashboard.colActions')}</th>
               </tr>
             </thead>
             <tbody>
               {entries.map((entry) => {
                 const won = isEntryWinner(entry._id);
+                const isBlocked = Boolean(entry.isBlocked);
                 return (
                   <tr key={entry._id}>
                     <td className="data-table__strong" dir="auto">
@@ -453,6 +473,27 @@ export default function PrizeDrawDashboardPage() {
                       </td>
                     )}
                     <td>
+                      {won ? (
+                        <span className="badge badge--winner" title={t('prizeDashboard.cannotExcludeWinner')}>
+                          🏆 {t('draw.winnerLabel')}
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          className={`eligibility-btn ${isBlocked ? 'eligibility-btn--blocked' : 'eligibility-btn--eligible'}`}
+                          onClick={() => handleToggleBlock(entry)}
+                          disabled={togglingEntryId === entry._id}
+                          title={isBlocked ? t('prizeDashboard.toggleToInclude') : t('prizeDashboard.toggleToExclude')}
+                          aria-label={isBlocked ? t('prizeDashboard.excludedFromWinning') : t('prizeDashboard.canWin')}
+                        >
+                          <span className="eligibility-btn__indicator" />
+                          <span>
+                            {isBlocked ? t('prizeDashboard.excludedFromWinning') : t('prizeDashboard.canWin')}
+                          </span>
+                        </button>
+                      )}
+                    </td>
+                    <td>
                       <Button
                         variant="danger-ghost"
                         className="btn--sm"
@@ -467,6 +508,7 @@ export default function PrizeDrawDashboardPage() {
                 );
               })}
             </tbody>
+
           </table>
         )}
       </div>
