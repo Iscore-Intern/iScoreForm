@@ -5,10 +5,11 @@ import ApiError from '../utils/ApiError.js';
 
 const UPLOADS_DIR = path.join(process.cwd(), 'uploads');
 const BANNERS_DIR = path.join(UPLOADS_DIR, 'banners');
+const BACKGROUNDS_DIR = path.join(UPLOADS_DIR, 'backgrounds');
 const RESPONSES_DIR = path.join(UPLOADS_DIR, 'responses');
 
 // Ensure directories exist
-[BANNERS_DIR, RESPONSES_DIR].forEach((dir) => {
+[BANNERS_DIR, BACKGROUNDS_DIR, RESPONSES_DIR].forEach((dir) => {
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
@@ -18,6 +19,8 @@ const storage = multer.diskStorage({
   destination: (req, file, cb) => {
     if (file.fieldname === 'banner') {
       cb(null, BANNERS_DIR);
+    } else if (file.fieldname === 'background') {
+      cb(null, BACKGROUNDS_DIR);
     } else {
       cb(null, RESPONSES_DIR);
     }
@@ -25,17 +28,13 @@ const storage = multer.diskStorage({
   filename: (req, file, cb) => {
     if (file.fieldname === 'banner') {
       const ext = path.extname(file.originalname);
-      // For banners, we can just use the form ID + timestamp
       const formId = req.params.id || 'new';
       cb(null, `banner_${formId}_${Date.now()}${ext}`);
+    } else if (file.fieldname === 'background') {
+      const ext = path.extname(file.originalname);
+      const formId = req.params.id || 'new';
+      cb(null, `bg_${formId}_${Date.now()}${ext}`);
     } else {
-      // For responses: {employeeId}_{questionId}_{timestamp}.pdf
-      // We expect employeeId and questionId to be in req.body or handled manually if not available.
-      // Wait, multer runs before we parse req.body fully if it's multipart, but we can access it if fields come first.
-      // However, since the response might submit multiple files, we'll name it securely and rename it in the service if needed,
-      // or rely on the client sending them.
-      // A safer approach: the service layer renames the file according to the strict convention, 
-      // because we only get `employeeId` in the body. We'll give it a temporary name here.
       const ext = path.extname(file.originalname);
       cb(null, `temp_${Date.now()}_${Math.round(Math.random() * 1E9)}${ext}`);
     }
@@ -61,12 +60,12 @@ export const RESPONSE_MIME_TYPES = [
 const RESPONSE_EXTENSIONS = /\.(pdf|docx|jpe?g|png|webp|gif|heic|heif)$/i;
 
 const fileFilter = (req, file, cb) => {
-  if (file.fieldname === 'banner') {
-    const allowedMimes = ['image/jpeg', 'image/png', 'image/webp'];
+  if (file.fieldname === 'banner' || file.fieldname === 'background') {
+    const allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
     if (allowedMimes.includes(file.mimetype)) {
       cb(null, true);
     } else {
-      cb(new ApiError(400, 'That image is not a type we can use. Please upload a JPG, PNG or WebP.'), false);
+      cb(new ApiError(400, 'That image is not a type we can use. Please upload a JPG, PNG, WebP or GIF.'), false);
     }
   } else {
     // Some browsers send application/octet-stream for .docx, so the extension
@@ -90,10 +89,17 @@ const fileFilter = (req, file, cb) => {
 export const uploadBanner = multer({
   storage,
   fileFilter,
-  limits: { fileSize: 2 * 1024 * 1024 }, // 2MB
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
+});
+
+export const uploadBackground = multer({
+  storage,
+  fileFilter,
+  limits: { fileSize: 8 * 1024 * 1024 }, // 8MB
 });
 
 export const uploadResponseFiles = multer({
+
   storage,
   fileFilter,
   // Raised from 5MB with the file types: a photo straight off a phone

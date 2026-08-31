@@ -12,31 +12,55 @@ import { DESCRIPTION_MAX, TITLE_MAX, hasErrors, validateQuestionnaire } from '..
 import QuestionEditor from './questionnaire/QuestionEditor';
 import { useQuestionnaireStore } from '../store/questionnaire.store';
 
-const newQuestion = (type = 'short') => ({
+const newQuestion = (type = 'short', pageNumber = 1) => ({
   id: crypto.randomUUID(),
   text: '',
   type,
+  pageNumber,
   // Required by default; the editor offers an "Optional" tick to opt out.
   isRequired: true,
   options: [],
 });
 
-const emptyForm = () => ({ title: '', description: '', endDate: '', formType: 'standard', questions: [newQuestion()] });
+const emptyForm = () => ({
+  title: '',
+  description: '',
+  endDate: '',
+  formType: 'standard',
+  imageBanner: '',
+  backgroundImage: '',
+  pages: [{ pageNumber: 1, title: '', description: '' }],
+  questions: [newQuestion('short', 1)],
+});
 
 /** Turns a saved questionnaire into the shape this editor works in. */
-const formFromApi = (data) => ({
-  title: data.title || '',
-  description: data.description || '',
-  endDate: data.endDate ? new Date(data.endDate).toISOString().slice(0, 10) : '',
-  formType: data.formType || 'standard',
-  questions: (data.questions || []).map((question) => ({
-    id: question._id || crypto.randomUUID(),
-    text: question.text || '',
-    type: question.type || 'short',
-    isRequired: Boolean(question.isRequired),
-    options: (question.options || []).map((value) => ({ id: crypto.randomUUID(), value })),
-  })),
-});
+const formFromApi = (data) => {
+  const pages = Array.isArray(data.pages) && data.pages.length > 0
+    ? data.pages.map((p, idx) => ({
+        pageNumber: p.pageNumber || idx + 1,
+        title: p.title || '',
+        description: p.description || '',
+      }))
+    : [{ pageNumber: 1, title: '', description: '' }];
+
+  return {
+    title: data.title || '',
+    description: data.description || '',
+    endDate: data.endDate ? new Date(data.endDate).toISOString().slice(0, 10) : '',
+    formType: data.formType || 'standard',
+    imageBanner: data.imageBanner || '',
+    backgroundImage: data.backgroundImage || '',
+    pages,
+    questions: (data.questions || []).map((question) => ({
+      id: question._id || crypto.randomUUID(),
+      text: question.text || '',
+      type: question.type || 'short',
+      pageNumber: question.pageNumber || 1,
+      isRequired: Boolean(question.isRequired),
+      options: (question.options || []).map((value) => ({ id: crypto.randomUUID(), value })),
+    })),
+  };
+};
 
 import { useNavigate, useParams } from 'react-router-dom';
 
@@ -46,10 +70,15 @@ export default function CreateQuestionnairePage() {
   const isEditing = Boolean(editId);
   const { t } = useLanguage();
   const [values, setValues] = useState(emptyForm);
+  const [activePage, setActivePage] = useState(1);
   const [bannerFile, setBannerFile] = useState(null);
+  const [backgroundFile, setBackgroundFile] = useState(null);
+  const [backgroundPreview, setBackgroundPreview] = useState('');
+  const [removeBackground, setRemoveBackground] = useState(false);
   const [errors, setErrors] = useState({});
   const [saved, setSaved] = useState(null);
   const [bannerError, setBannerError] = useState(null);
+  const [backgroundError, setBackgroundError] = useState(null);
   // How many people have already answered, so the warning can say so before
   // a question is renamed out from under their stored answers.
   const [replyCount, setReplyCount] = useState(0);
@@ -59,6 +88,7 @@ export default function CreateQuestionnairePage() {
   const [converted, setConverted] = useState(false);
   const firstInvalidRef = useRef(null);
   const fileInputRef = useRef(null);
+  const bgInputRef = useRef(null);
   const shouldFocus = useRef(false);
 
   const {
@@ -67,6 +97,8 @@ export default function CreateQuestionnairePage() {
     fetchQuestionnaireById,
     listResponses,
     uploadBanner,
+    uploadBackground,
+    deleteBackground,
     isLoading,
     error: storeError,
     clearError,
@@ -79,7 +111,12 @@ export default function CreateQuestionnairePage() {
     (async () => {
       try {
         const data = await fetchQuestionnaireById(editId);
-        if (!cancelled) setValues(formFromApi(data));
+        if (!cancelled) {
+          setValues(formFromApi(data));
+          if (data.backgroundImage) {
+            setBackgroundPreview(data.backgroundImage);
+          }
+        }
         const page = await listResponses(editId, { page: 1, limit: 1 }).catch(() => null);
         if (!cancelled && page) setReplyCount(page.total || 0);
       } catch {
@@ -111,12 +148,87 @@ export default function CreateQuestionnairePage() {
 
   const isSurvey = values.formType === 'survey';
 
-  const addQuestion = () => {
+  const addQuestion = (pageNumber = activePage) => {
     setValues((current) => ({
       ...current,
-      questions: [...current.questions, newQuestion(current.formType === 'survey' ? 'scale' : 'short')],
+      questions: [
+        ...current.questions,
+        newQuestion(current.formType === 'survey' ? 'scale' : 'short', pageNumber),
+      ],
     }));
   };
+
+  // Multi-page management
+  const addPage = () => {
+    setValues((current) => {
+      const nextPageNum = current.pages.length + 1;
+      const newPages = [
+        ...current.pages,
+        { pageNumber: nextPageNum, title: '', description: '' },
+      ];
+      return {
+        ...current,
+        pages: newPages,
+        questions: [
+          ...current.questions,
+          newQuestion(current.formType === 'survey' ? 'scale' : 'short', nextPageNum),
+        ],
+      };
+    });
+    setActivePage(values.pages.length + 1);
+  };
+
+  const removePage = (pageNumberToRemove) => {
+    if (values.pages.length <= 1) return;
+    setValues((current) => {
+      // Re-assign questions from removed page to previous page (or page 1)
+      const targetPage = Math.max(1, pageNumberToRemove - 1);
+      const updatedQuestions = current.questions.map((q) => {
+        if (q.pageNumber === pageNumberToRemove) {
+          return { ...q, pageNumber: targetPage };
+        } else if (q.pageNumber > pageNumberToRemove) {
+          return { ...q, pageNumber: q.pageNumber - 1 };
+        }
+        return q;
+      });
+
+      const updatedPages = current.pages
+        .filter((p) => p.pageNumber !== pageNumberToRemove)
+        .map((p, idx) => ({ ...p, pageNumber: idx + 1 }));
+
+      return {
+        ...current,
+        pages: updatedPages,
+        questions: updatedQuestions,
+      };
+    });
+
+    setActivePage((curr) => (curr >= pageNumberToRemove ? Math.max(1, curr - 1) : curr));
+  };
+
+  const updatePageMeta = (pageNumber, field, val) => {
+    setValues((current) => ({
+      ...current,
+      pages: current.pages.map((p) =>
+        p.pageNumber === pageNumber ? { ...p, [field]: val } : p,
+      ),
+    }));
+  };
+
+  const handleBackgroundChange = (file) => {
+    if (!file) return;
+    setBackgroundFile(file);
+    setRemoveBackground(false);
+    setBackgroundPreview(URL.createObjectURL(file));
+  };
+
+  const handleClearBackground = () => {
+    setBackgroundFile(null);
+    setBackgroundPreview('');
+    setRemoveBackground(true);
+    if (bgInputRef.current) bgInputRef.current.value = '';
+  };
+
 
   // Switching to Survey converts what is already there rather than leaving the
   // form in a state the server will reject on save. The wording is kept.
@@ -148,6 +260,7 @@ export default function CreateQuestionnairePage() {
     event.preventDefault();
     clearError();
     setBannerError(null);
+    setBackgroundError(null);
     const nextErrors = validateQuestionnaire(values, t);
     
     // Validate endDate if provided
@@ -159,8 +272,13 @@ export default function CreateQuestionnairePage() {
     }
     
     // Check banner file size
-    if (bannerFile && bannerFile.size > 2 * 1024 * 1024) {
-      nextErrors.banner = 'Banner file must be under 2MB';
+    if (bannerFile && bannerFile.size > 5 * 1024 * 1024) {
+      nextErrors.banner = t('validation.fileTooLarge', { max: 5 }) || 'Banner file must be under 5MB';
+    }
+
+    // Check background file size
+    if (backgroundFile && backgroundFile.size > 8 * 1024 * 1024) {
+      nextErrors.background = t('validation.fileTooLarge', { max: 8 }) || 'Background image must be under 8MB';
     }
 
     setErrors(nextErrors);
@@ -175,11 +293,13 @@ export default function CreateQuestionnairePage() {
       description: values.description.trim(),
       endDate: values.endDate ? new Date(values.endDate).toISOString() : undefined,
       formType: values.formType,
-      questions: values.questions.map(({ text, type, options, isRequired }) => ({
+      pages: values.pages,
+      questions: values.questions.map(({ text, type, options, isRequired, pageNumber }) => ({
         text: text.trim(),
         type,
         isRequired,
-        ...(type === 'multipleChoice'
+        pageNumber: pageNumber || 1,
+        ...(type === 'multipleChoice' || type === 'checkbox'
           ? { options: options.map((option) => option.value.trim()).filter(Boolean) }
           : {}),
       })),
@@ -197,9 +317,23 @@ export default function CreateQuestionnairePage() {
           formData.append('banner', bannerFile);
           await uploadBanner(data._id, formData);
         } catch (bannerErr) {
-          // Banner failed but form was created
           setBannerError(bannerErr.message || 'Failed to upload banner image.');
         }
+      }
+
+      // Upload background if selected
+      if (backgroundFile) {
+        try {
+          const bgFormData = new FormData();
+          bgFormData.append('background', backgroundFile);
+          await uploadBackground(data._id, bgFormData);
+        } catch (bgErr) {
+          setBackgroundError(bgErr.message || 'Failed to upload background image.');
+        }
+      } else if (removeBackground && isEditing) {
+        try {
+          await deleteBackground(data._id);
+        } catch {}
       }
 
       setSaved(data);
@@ -214,12 +348,18 @@ export default function CreateQuestionnairePage() {
       return;
     }
     setValues(emptyForm());
+    setActivePage(1);
     setBannerFile(null);
+    setBackgroundFile(null);
+    setBackgroundPreview('');
+    setRemoveBackground(false);
     setErrors({});
     setBannerError(null);
+    setBackgroundError(null);
     setSaved(null);
     clearError();
     if (fileInputRef.current) fileInputRef.current.value = '';
+    if (bgInputRef.current) bgInputRef.current.value = '';
   };
 
   if (loadFailed) {
@@ -251,6 +391,11 @@ export default function CreateQuestionnairePage() {
               <strong>Warning:</strong> {bannerError}
             </div>
           )}
+          {backgroundError && (
+            <div className="form-alert" role="alert" style={{ marginBottom: '1rem', backgroundColor: '#fff3cd', color: '#856404', borderColor: '#ffeeba' }}>
+              <strong>Warning:</strong> {backgroundError}
+            </div>
+          )}
           <ShareLink url={buildFormUrl(saved._id, 'questionnaire')} />
           <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', marginTop: '1rem' }}>
             {isEditing ? (
@@ -272,6 +417,21 @@ export default function CreateQuestionnairePage() {
   const firstInvalidQuestionId = errors.title
     ? null
     : values.questions.find((question) => errors.questions?.[question.id]?.text)?.id;
+
+  const pageOptions = values.pages.map((p) => ({
+    value: p.pageNumber,
+    label: p.title ? `${t('questionnaire.pageLabel', { number: p.pageNumber })} (${p.title})` : t('questionnaire.pageLabel', { number: p.pageNumber }) || `Page ${p.pageNumber}`,
+  }));
+
+  const currentPageMeta = values.pages.find((p) => p.pageNumber === activePage) || {
+    pageNumber: activePage,
+    title: '',
+    description: '',
+  };
+
+  const activePageQuestions = values.questions.filter(
+    (q) => (q.pageNumber || 1) === activePage,
+  );
 
   return (
     <PageShell
@@ -337,13 +497,13 @@ export default function CreateQuestionnairePage() {
           />
           
           <div className="form-field">
-            <label className="form-field__label">Banner Image (Optional)</label>
-            <p className="form-field__hint">Max 2MB. JPG, PNG, WebP.</p>
+            <label className="form-field__label">{t('questionnaire.bannerImage') || 'Banner Header Image (Optional)'}</label>
+            <p className="form-field__hint">Max 5MB. JPG, PNG, WebP.</p>
             <div className="file-field">
               <input
                 className="file-field__input"
                 type="file"
-                accept="image/jpeg,image/png,image/webp"
+                accept="image/jpeg,image/png,image/webp,image/gif"
                 ref={fileInputRef}
                 onChange={(e) => setBannerFile(e.target.files[0])}
               />
@@ -356,11 +516,57 @@ export default function CreateQuestionnairePage() {
                     if (fileInputRef.current) fileInputRef.current.value = '';
                   }}
                 >
-                  Clear
+                  {t('common.clear') || 'Clear'}
                 </Button>
               )}
             </div>
             {errors.banner && <p className="form-field__error" role="alert">{errors.banner}</p>}
+          </div>
+        </FormSection>
+
+        {/* ── Custom Styling & Background Section ── */}
+        <FormSection
+          title={t('questionnaire.stylingSection') || 'Styling & Custom Background'}
+          description={t('questionnaire.stylingHint') || 'Customize the form appearance by uploading a custom full-page background.'}
+          icon="sparkles"
+        >
+          <div className="form-field">
+            <label className="form-field__label">{t('questionnaire.backgroundImage') || 'Custom Page Background'}</label>
+            <p className="form-field__hint">
+              {t('questionnaire.backgroundHint') || 'Upload a background image to display behind the form for respondents (Max 8MB: JPG, PNG, WebP).'}
+            </p>
+            
+            <div className="file-field">
+              <input
+                className="file-field__input"
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                ref={bgInputRef}
+                onChange={(e) => handleBackgroundChange(e.target.files[0])}
+              />
+              {backgroundPreview && (
+                <Button
+                  type="button"
+                  variant="danger-ghost"
+                  onClick={handleClearBackground}
+                >
+                  {t('questionnaire.removeBackground') || 'Remove background'}
+                </Button>
+              )}
+            </div>
+
+            {backgroundPreview && (
+              <div className="background-preview-card" style={{ marginTop: '0.85rem' }}>
+                <span className="background-preview-card__label">{t('questionnaire.previewBackground') || 'Background Preview:'}</span>
+                <div
+                  className="background-preview-card__image"
+                  style={{
+                    backgroundImage: `url(${backgroundPreview.startsWith('blob:') || backgroundPreview.startsWith('http') ? backgroundPreview : `http://localhost:3000${backgroundPreview}`})`,
+                  }}
+                />
+              </div>
+            )}
+            {errors.background && <p className="form-field__error" role="alert">{errors.background}</p>}
           </div>
         </FormSection>
 
@@ -371,27 +577,117 @@ export default function CreateQuestionnairePage() {
           </div>
         )}
 
+        {/* ── Questions & Multi-Page Section ── */}
         <FormSection
           title={t('questionnaire.questionsSection')}
           description={isSurvey ? t('questionnaire.scaleOnlyHint') : t('questionnaire.questionsHint')}
           icon="list"
         >
-          {values.questions.map((question, index) => (
-            <QuestionEditor
-              key={question.id}
-              question={question}
-              index={index}
-              errors={errors.questions?.[question.id]}
-              canRemove={values.questions.length > 1}
-              onChange={updateQuestion}
-              onRemove={() => removeQuestion(question.id)}
-              scaleOnly={isSurvey}
-              firstInvalidRef={question.id === firstInvalidQuestionId ? firstInvalidRef : undefined}
-            />
-          ))}
-          <Button variant="secondary" onClick={addQuestion}>
-            {t('questionnaire.addQuestion')}
-          </Button>
+          {/* Page Switcher Tabs */}
+          <div className="page-tabs-wrapper">
+            <div className="page-tabs-header">
+              <span className="page-tabs-title">{t('questionnaire.pagesTitle') || 'Form Pages:'}</span>
+              <div className="page-tabs-list">
+                {values.pages.map((p) => {
+                  const qCount = values.questions.filter((q) => (q.pageNumber || 1) === p.pageNumber).length;
+                  const isActive = p.pageNumber === activePage;
+                  return (
+                    <button
+                      key={p.pageNumber}
+                      type="button"
+                      className={`page-tab-btn ${isActive ? 'page-tab-btn--active' : ''}`}
+                      onClick={() => setActivePage(p.pageNumber)}
+                    >
+                      <span>{t('questionnaire.pageLabel', { number: p.pageNumber }) || `Page ${p.pageNumber}`}</span>
+                      <span className="page-tab-btn__count">({qCount})</span>
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  className="page-tab-btn page-tab-btn--add"
+                  onClick={addPage}
+                  title={t('questionnaire.addPageHint') || 'Add another page to this form'}
+                >
+                  + {t('questionnaire.addPage') || 'Add Page'}
+                </button>
+              </div>
+            </div>
+
+            {/* Current Page Settings */}
+            {values.pages.length > 1 && (
+              <div className="page-meta-box">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+                  <h4 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 600 }}>
+                    {t('questionnaire.pageSettings', { number: activePage }) || `Page ${activePage} Details (Optional)`}
+                  </h4>
+                  <Button
+                    type="button"
+                    variant="danger-ghost"
+                    className="btn--sm"
+                    onClick={() => removePage(activePage)}
+                  >
+                    {t('questionnaire.removePage') || 'Delete this page'}
+                  </Button>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0.75rem' }}>
+                  <TextField
+                    label={t('questionnaire.pageTitleLabel') || 'Page Title (Optional)'}
+                    placeholder={t('questionnaire.pageTitlePlaceholder') || 'e.g. Personal Information'}
+                    value={currentPageMeta.title}
+                    onChange={(e) => updatePageMeta(activePage, 'title', e.target.value)}
+                  />
+                  <TextField
+                    label={t('questionnaire.pageDescLabel') || 'Page Description (Optional)'}
+                    placeholder={t('questionnaire.pageDescPlaceholder') || 'Short note at the top of this page'}
+                    value={currentPageMeta.description}
+                    onChange={(e) => updatePageMeta(activePage, 'description', e.target.value)}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Question Editors for Active Page */}
+          {activePageQuestions.length === 0 ? (
+            <div style={{ padding: '2rem 1rem', textAlign: 'center', backgroundColor: '#f9fafb', borderRadius: '8px', border: '1px dashed #d1d5db', marginBlock: '1rem' }}>
+              <p style={{ margin: '0 0 1rem 0', color: '#6b7280' }}>
+                {t('questionnaire.noQuestionsOnPage') || `No questions on Page ${activePage} yet.`}
+              </p>
+              <Button type="button" variant="secondary" onClick={() => addQuestion(activePage)}>
+                + {t('questionnaire.addQuestionToPage', { page: activePage }) || `Add question to Page ${activePage}`}
+              </Button>
+            </div>
+          ) : (
+            activePageQuestions.map((question, pageIdx) => {
+              const globalIndex = values.questions.findIndex((q) => q.id === question.id);
+              return (
+                <QuestionEditor
+                  key={question.id}
+                  question={question}
+                  index={globalIndex !== -1 ? globalIndex : pageIdx}
+                  errors={errors.questions?.[question.id]}
+                  canRemove={values.questions.length > 1}
+                  pageOptions={pageOptions}
+                  onChange={updateQuestion}
+                  onRemove={() => removeQuestion(question.id)}
+                  scaleOnly={isSurvey}
+                  firstInvalidRef={question.id === firstInvalidQuestionId ? firstInvalidRef : undefined}
+                />
+              );
+            })
+          )}
+
+          <div style={{ display: 'flex', gap: '0.75rem', marginTop: '1rem', flexWrap: 'wrap' }}>
+            <Button variant="secondary" onClick={() => addQuestion(activePage)}>
+              + {values.pages.length > 1 ? (t('questionnaire.addQuestionToPage', { page: activePage }) || `Add question to Page ${activePage}`) : t('questionnaire.addQuestion')}
+            </Button>
+            {values.pages.length > 1 && (
+              <Button type="button" variant="ghost" onClick={addPage}>
+                + {t('questionnaire.addPage') || 'Add New Page'}
+              </Button>
+            )}
+          </div>
         </FormSection>
 
         <div className="form-actions">
@@ -410,3 +706,4 @@ export default function CreateQuestionnairePage() {
     </PageShell>
   );
 }
+

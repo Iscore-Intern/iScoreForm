@@ -17,13 +17,18 @@ const questionSchema = new mongoose.Schema(
       type: String,
       required: [true, 'Question type is required'],
       enum: {
-        values: ['short', 'long', 'multipleChoice', 'rating', 'number', 'email', 'date', 'file', 'scale'],
-        message: 'Question type must be one of: short, long, multipleChoice, rating, number, email, date, file, scale',
+        values: ['short', 'long', 'multipleChoice', 'checkbox', 'rating', 'number', 'email', 'date', 'file', 'scale'],
+        message: 'Question type must be one of: short, long, multipleChoice, checkbox, rating, number, email, date, file, scale',
       },
     },
     isRequired: {
       type: Boolean,
       default: true,
+    },
+    pageNumber: {
+      type: Number,
+      default: 1,
+      min: 1,
     },
     options: [
       {
@@ -33,6 +38,29 @@ const questionSchema = new mongoose.Schema(
       },
     ],
   },
+);
+
+const pageSchema = new mongoose.Schema(
+  {
+    pageNumber: {
+      type: Number,
+      required: true,
+      min: 1,
+    },
+    title: {
+      type: String,
+      maxlength: [120, 'Page title cannot exceed 120 characters'],
+      trim: true,
+      default: '',
+    },
+    description: {
+      type: String,
+      maxlength: [500, 'Page description cannot exceed 500 characters'],
+      trim: true,
+      default: '',
+    },
+  },
+  { _id: false },
 );
 
 const questionnaireSchema = new mongoose.Schema(
@@ -52,7 +80,16 @@ const questionnaireSchema = new mongoose.Schema(
     imageBanner: {
       type: String, // Store path/URL to the banner
     },
+    backgroundImage: {
+      type: String, // Store path/URL to custom form background
+      default: null,
+    },
+    pages: {
+      type: [pageSchema],
+      default: () => [{ pageNumber: 1, title: '', description: '' }],
+    },
     questions: {
+
       type: [questionSchema],
       validate: {
         validator: (v) => Array.isArray(v) && v.length > 0,

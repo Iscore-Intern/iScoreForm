@@ -5,22 +5,29 @@
 
 import Joi from 'joi';
 
+const pageSchema = Joi.object({
+  pageNumber: Joi.number().integer().min(1).required(),
+  title: Joi.string().trim().max(120).allow('').default(''),
+  description: Joi.string().trim().max(500).allow('').default(''),
+});
+
 const questionSchema = Joi.object({
   text: Joi.string().trim().max(300).required().messages({
     'string.empty': 'Please enter the question text',
     'any.required': 'Please enter the question text',
     'string.max': 'Question text cannot be longer than 300 characters',
   }),
-  type: Joi.string().valid('short', 'long', 'multipleChoice', 'rating', 'number', 'email', 'date', 'file', 'scale').required().messages({
+  type: Joi.string().valid('short', 'long', 'multipleChoice', 'checkbox', 'rating', 'number', 'email', 'date', 'file', 'scale').required().messages({
     'any.only': 'That is not an answer type this form supports. Please pick one from the list.',
     'any.required': 'Please choose an answer type for this question',
   }),
   isRequired: Joi.boolean().default(true),
+  pageNumber: Joi.number().integer().min(1).default(1),
   options: Joi.when('type', {
-    is: 'multipleChoice',
-    then: Joi.array().items(Joi.string().trim().max(200)).min(2).required().messages({
-      'array.min': 'Please add at least two choices to this multiple-choice question',
-      'any.required': 'Please add at least two choices to this multiple-choice question',
+    is: Joi.valid('multipleChoice', 'checkbox'),
+    then: Joi.array().items(Joi.string().trim().max(200)).min(1).required().messages({
+      'array.min': 'Please add at least one choice to this question',
+      'any.required': 'Please add choices to this question',
     }),
     otherwise: Joi.array().items(Joi.string()).default([]),
   }),
@@ -41,7 +48,9 @@ export const createQuestionnaireSchema = Joi.object({
   description: Joi.string().trim().max(500).allow('').default('').messages({
     'string.max': 'The description cannot be longer than 500 characters',
   }),
-  imageBanner: Joi.string().allow('').optional(),
+  imageBanner: Joi.string().allow('', null).optional(),
+  backgroundImage: Joi.string().allow('', null).optional(),
+  pages: Joi.array().items(pageSchema).optional(),
   questions: Joi.array().items(questionSchema).min(1).required().messages({
     'array.min': 'Please add at least one question',
     'any.required': 'Please add at least one question',
@@ -59,7 +68,9 @@ export const updateQuestionnaireSchema = Joi.object({
   description: Joi.string().trim().max(500).allow('').messages({
     'string.max': 'The description cannot be longer than 500 characters',
   }),
-  imageBanner: Joi.string().allow('').optional(),
+  imageBanner: Joi.string().allow('', null).optional(),
+  backgroundImage: Joi.string().allow('', null).optional(),
+  pages: Joi.array().items(pageSchema).optional(),
   questions: Joi.array().items(questionSchema).min(1).messages({
     'array.min': 'Please add at least one question',
   }),
@@ -69,3 +80,4 @@ export const updateQuestionnaireSchema = Joi.object({
 })
   .min(1)
   .messages({ 'object.min': 'Please change at least one detail before saving' });
+

@@ -16,10 +16,11 @@ const responseItemSchema = new mongoose.Schema(
       type: String,
       required: [true, 'Question type is required'],
       enum: {
-        values: ['short', 'long', 'multipleChoice', 'rating', 'number', 'email', 'date', 'file', 'scale'],
-        message: 'Type must be one of: short, long, multipleChoice, rating, number, email, date, file, scale',
+        values: ['short', 'long', 'multipleChoice', 'checkbox', 'rating', 'number', 'email', 'date', 'file', 'scale'],
+        message: 'Type must be one of: short, long, multipleChoice, checkbox, rating, number, email, date, file, scale',
       },
     },
+
     answer: {
       type: mongoose.Schema.Types.Mixed,
       required: [true, 'Answer is required'],

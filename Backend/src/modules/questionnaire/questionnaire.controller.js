@@ -72,3 +72,26 @@ export async function uploadBanner(req, res) {
   
   sendSuccess(res, questionnaire, 'Banner uploaded successfully');
 }
+
+/**
+ * POST /api/questionnaires/:id/background
+ */
+export async function uploadBackground(req, res) {
+  if (!req.file) {
+    throw ApiError.badRequest('Please choose a background image to upload.');
+  }
+  
+  const backgroundImage = `/uploads/backgrounds/${req.file.filename}`;
+  const questionnaire = await questionnaireService.updateQuestionnaire(req.params.id, { backgroundImage });
+  
+  sendSuccess(res, questionnaire, 'Background image uploaded successfully');
+}
+
+/**
+ * DELETE /api/questionnaires/:id/background
+ */
+export async function deleteBackground(req, res) {
+  const questionnaire = await questionnaireService.updateQuestionnaire(req.params.id, { backgroundImage: null });
+  sendSuccess(res, questionnaire, 'Background image removed');
+}
+

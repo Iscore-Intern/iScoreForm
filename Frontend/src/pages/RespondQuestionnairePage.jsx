@@ -13,6 +13,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function RespondQuestionnairePage({ id }) {
   const { t } = useLanguage();
+  const [currentPage, setCurrentPage] = useState(1);
   const [employeeId, setEmployeeId] = useState('');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -42,6 +43,14 @@ export default function RespondQuestionnairePage({ id }) {
     }
   });
 
+  const totalPages = form
+    ? Math.max(
+        1,
+        ...(form.pages?.map((p) => p.pageNumber) || [1]),
+        ...(form.questions?.map((q) => q.pageNumber || 1) || [1]),
+      )
+    : 1;
+
   const setAnswer = (qId, value) => setAnswers((current) => ({ ...current, [qId]: value }));
 
   // Editing the ID invalidates whatever the last check said about it.
@@ -69,52 +78,105 @@ export default function RespondQuestionnairePage({ id }) {
     setErrors((current) => ({ ...current, employeeId: t('validation.alreadySubmitted') }));
   };
 
+  const validatePageQuestions = (pageNumber) => {
+    const pageErrors = {};
+
+    if (pageNumber === 1) {
+      if (!employeeId.trim()) {
+        pageErrors.employeeId = t('validation.employeeIdRequired') || 'Employee ID is required';
+      } else if (employeeId.trim() === duplicateId) {
+        pageErrors.employeeId = t('validation.alreadySubmitted');
+      }
+
+      if (!firstName.trim()) {
+        pageErrors.firstName = t('validation.firstNameRequired') || 'First name is required';
+      }
+
+      if (!lastName.trim()) {
+        pageErrors.lastName = t('validation.lastNameRequired') || 'Last name is required';
+      }
+    }
+
+    const pageQuestions = form.questions.filter((q) => (q.pageNumber || 1) === pageNumber);
+
+    pageQuestions.forEach((question) => {
+      const answer = answers[question._id];
+      const isFile = question.type === 'file';
+      const isCheckbox = question.type === 'checkbox';
+      const blank = isFile
+        ? !answer
+        : isCheckbox
+          ? !Array.isArray(answer) || answer.length === 0
+          : typeof answer === 'string'
+            ? !answer.trim()
+            : answer === undefined || answer === null;
+      
+      if (question.isRequired && blank) {
+        if (question.type === 'multipleChoice' || question.type === 'checkbox') pageErrors[question._id] = t('validation.chooseOption');
+        else if (question.type === 'rating') pageErrors[question._id] = t('validation.chooseRating');
+        else pageErrors[question._id] = t('validation.answerRequired');
+      }
+
+      if (!blank && question.type === 'email' && !EMAIL_PATTERN.test(String(answer).trim())) {
+        pageErrors[question._id] = t('validation.emailInvalid') || 'Invalid email address';
+      }
+      
+      if (!blank && question.type === 'file' && !isAcceptedUpload(answer)) {
+        pageErrors[question._id] = t('validation.fileType');
+      }
+
+      if (!blank && question.type === 'file' && answer.size > MAX_UPLOAD_BYTES) {
+        pageErrors[question._id] = t('validation.fileTooLarge', { max: 10 });
+      }
+    });
+
+    return pageErrors;
+  };
+
+  const handleNextPage = (event) => {
+    event.preventDefault();
+    const pageErrors = validatePageQuestions(currentPage);
+    setErrors(pageErrors);
+
+    if (Object.keys(pageErrors).length > 0) {
+      shouldFocus.current = true;
+      return;
+    }
+
+    if (currentPage < totalPages) {
+      setCurrentPage((prev) => prev + 1);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handlePrevPage = () => {
+    if (currentPage > 1) {
+      setCurrentPage((prev) => prev - 1);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (!form) return;
 
-    const nextErrors = {};
-    
-    if (!employeeId.trim()) {
-      nextErrors.employeeId = t('validation.employeeIdRequired') || 'Employee ID is required';
-    } else if (employeeId.trim() === duplicateId) {
-      nextErrors.employeeId = t('validation.alreadySubmitted');
+    // Validate all pages
+    let allErrors = {};
+    let firstErrorPage = null;
+
+    for (let p = 1; p <= totalPages; p++) {
+      const pErrors = validatePageQuestions(p);
+      if (Object.keys(pErrors).length > 0) {
+        allErrors = { ...allErrors, ...pErrors };
+        if (firstErrorPage === null) firstErrorPage = p;
+      }
     }
 
-    if (!firstName.trim()) {
-      nextErrors.firstName = t('validation.firstNameRequired') || 'First name is required';
-    }
-
-    if (!lastName.trim()) {
-      nextErrors.lastName = t('validation.lastNameRequired') || 'Last name is required';
-    }
-
-    form.questions.forEach((question) => {
-      const answer = answers[question._id];
-      const isFile = question.type === 'file';
-      const blank = isFile ? !answer : (typeof answer === 'string' ? !answer.trim() : answer === undefined || answer === null);
-      
-      if (question.isRequired && blank) {
-        if (question.type === 'multipleChoice') nextErrors[question._id] = t('validation.chooseOption');
-        else if (question.type === 'rating') nextErrors[question._id] = t('validation.chooseRating');
-        else nextErrors[question._id] = t('validation.answerRequired');
+    setErrors(allErrors);
+    if (Object.keys(allErrors).length) {
+      if (firstErrorPage && firstErrorPage !== currentPage) {
+        setCurrentPage(firstErrorPage);
       }
-
-      if (!blank && question.type === 'email' && !EMAIL_PATTERN.test(answer.trim())) {
-        nextErrors[question._id] = t('validation.emailInvalid') || 'Invalid email address';
-      }
-      
-      if (!blank && question.type === 'file' && !isAcceptedUpload(answer)) {
-        nextErrors[question._id] = t('validation.fileType');
-      }
-
-      if (!blank && question.type === 'file' && answer.size > MAX_UPLOAD_BYTES) {
-        nextErrors[question._id] = t('validation.fileTooLarge', { max: 10 });
-      }
-    });
-
-    setErrors(nextErrors);
-    if (Object.keys(nextErrors).length) {
       shouldFocus.current = true;
       return;
     }
@@ -144,14 +206,12 @@ export default function RespondQuestionnairePage({ id }) {
       await submitResponse(id, formData);
       setDone(true);
     } catch (err) {
-      // The banner shows the server's message; point at the field too so it is
-      // obvious which answer needs changing.
       if (err.status === 409) {
         setDuplicateId(employeeId.trim());
         setErrors({ employeeId: t('validation.alreadySubmitted') });
+        if (currentPage !== 1) setCurrentPage(1);
         shouldFocus.current = true;
       }
-      // Anything else is left to the store's banner.
     }
   };
 
@@ -193,75 +253,143 @@ export default function RespondQuestionnairePage({ id }) {
   // Determine which field should get focus on error
   const firstErrorKey = Object.keys(errors)[0];
 
+  const currentPageQuestions = form.questions.filter(
+    (q) => (q.pageNumber || 1) === currentPage,
+  );
+
+  const currentPageMeta = form.pages?.find((p) => p.pageNumber === currentPage);
+
+  const customBgStyle = form.backgroundImage
+    ? {
+        backgroundImage: `url(${form.backgroundImage.startsWith('blob:') || form.backgroundImage.startsWith('http') ? form.backgroundImage : `http://localhost:3000${form.backgroundImage}`})`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center top',
+        backgroundAttachment: 'fixed',
+        minHeight: '100vh',
+      }
+    : undefined;
+
   return (
-    <PageShell title={form.title} subtitle={form.description || undefined}>
-      {form.imageBanner && (
-        <div style={{ marginBottom: '2rem' }}>
-          <img 
-            src={`http://localhost:3000${form.imageBanner}`} 
-            alt="Form Banner" 
-            style={{ width: '100%', maxHeight: '300px', objectFit: 'cover', borderRadius: '8px' }} 
-          />
-        </div>
-      )}
-      
-      <form onSubmit={handleSubmit} noValidate encType="multipart/form-data">
-        {Object.keys(errors).length > 0 && (
-          <div className="form-alert" role="alert">{t('validation.fixHighlighted')}</div>
-        )}
-        {storeError && <div className="form-alert" role="alert">{storeError}</div>}
+    <div style={customBgStyle} className={form.backgroundImage ? 'form-custom-bg-wrapper' : ''}>
+      <PageShell title={form.title} subtitle={form.description || undefined}>
 
-        <FormSection title={t('respond.yourDetails') || 'Your Details'}>
-          <TextField
-            ref={firstErrorKey === 'employeeId' ? firstInvalidRef : undefined}
-            label={`${t('respond.employeeId') || 'Employee ID'} *`}
-            value={employeeId}
-            error={errors.employeeId}
-            onChange={handleEmployeeIdChange}
-            onBlur={handleEmployeeIdBlur}
-            dir="auto"
-          />
-          <TextField
-            ref={firstErrorKey === 'firstName' ? firstInvalidRef : undefined}
-            label={`${t('respond.firstName') || 'First Name'} *`}
-            placeholder={t('respond.firstNamePlaceholder') || 'Enter your first name'}
-            value={firstName}
-            error={errors.firstName}
-            onChange={(e) => setFirstName(e.target.value)}
-            dir="auto"
-          />
-          <TextField
-            ref={firstErrorKey === 'lastName' ? firstInvalidRef : undefined}
-            label={`${t('respond.lastName') || 'Last Name'} *`}
-            placeholder={t('respond.lastNamePlaceholder') || 'Enter your last name'}
-            value={lastName}
-            error={errors.lastName}
-            onChange={(e) => setLastName(e.target.value)}
-            dir="auto"
-          />
-        </FormSection>
-
-        {form.questions.map((question, index) => (
-          <FormSection key={question._id}>
-            <p className="respond__counter">
-              {t('respond.questionOf', { number: index + 1, total: form.questions.length })}
-            </p>
-            <QuestionField
-              question={question}
-              error={errors[question._id]}
-              value={answers[question._id]}
-              onChange={(val) => setAnswer(question._id, val)}
-              inputRef={question._id === firstErrorKey ? firstInvalidRef : undefined}
+        {form.imageBanner && (
+          <div style={{ marginBottom: '2rem' }}>
+            <img 
+              src={`http://localhost:3000${form.imageBanner}`} 
+              alt="Form Banner" 
+              style={{ width: '100%', maxHeight: '300px', objectFit: 'cover', borderRadius: '8px' }} 
             />
-          </FormSection>
-        ))}
+          </div>
+        )}
 
-        <div className="form-actions">
-          <Button type="submit" disabled={isLoading}>
-            {isLoading ? 'Submitting...' : t('respond.submit')}
-          </Button>
-        </div>
-      </form>
-    </PageShell>
+        {/* Multi-page Stepper Header */}
+        {totalPages > 1 && (
+          <div className="form-stepper">
+            <div className="form-stepper__header">
+              <span className="form-stepper__label">
+                {t('respond.pageOf', { current: currentPage, total: totalPages }) || `Page ${currentPage} of ${totalPages}`}
+              </span>
+              {currentPageMeta?.title && (
+                <span className="form-stepper__page-title">— {currentPageMeta.title}</span>
+              )}
+            </div>
+            <div className="form-stepper__track">
+              <div
+                className="form-stepper__fill"
+                style={{ width: `${(currentPage / totalPages) * 100}%` }}
+              />
+            </div>
+          </div>
+        )}
+
+        {currentPageMeta?.description && (
+          <p className="page-section-desc" style={{ color: '#4b5563', fontStyle: 'italic', marginBottom: '1.25rem' }}>
+            {currentPageMeta.description}
+          </p>
+        )}
+        
+        <form onSubmit={currentPage === totalPages ? handleSubmit : handleNextPage} noValidate encType="multipart/form-data">
+          {Object.keys(errors).length > 0 && (
+            <div className="form-alert" role="alert">{t('validation.fixHighlighted')}</div>
+          )}
+          {storeError && <div className="form-alert" role="alert">{storeError}</div>}
+
+          {/* User details on page 1 */}
+          {currentPage === 1 && (
+            <FormSection title={t('respond.yourDetails') || 'Your Details'}>
+              <TextField
+                ref={firstErrorKey === 'employeeId' ? firstInvalidRef : undefined}
+                label={`${t('respond.employeeId') || 'Employee ID'} *`}
+                value={employeeId}
+                error={errors.employeeId}
+                onChange={handleEmployeeIdChange}
+                onBlur={handleEmployeeIdBlur}
+                dir="auto"
+              />
+              <TextField
+                ref={firstErrorKey === 'firstName' ? firstInvalidRef : undefined}
+                label={`${t('respond.firstName') || 'First Name'} *`}
+                placeholder={t('respond.firstNamePlaceholder') || 'Enter your first name'}
+                value={firstName}
+                error={errors.firstName}
+                onChange={(e) => setFirstName(e.target.value)}
+                dir="auto"
+              />
+              <TextField
+                ref={firstErrorKey === 'lastName' ? firstInvalidRef : undefined}
+                label={`${t('respond.lastName') || 'Last Name'} *`}
+                placeholder={t('respond.lastNamePlaceholder') || 'Enter your last name'}
+                value={lastName}
+                error={errors.lastName}
+                onChange={(e) => setLastName(e.target.value)}
+                dir="auto"
+              />
+            </FormSection>
+          )}
+
+          {/* Questions belonging to the current page */}
+          {currentPageQuestions.map((question) => {
+            const globalIndex = form.questions.findIndex((q) => q._id === question._id);
+            return (
+              <FormSection key={question._id}>
+                <p className="respond__counter">
+                  {t('respond.questionOf', { number: globalIndex + 1, total: form.questions.length })}
+                </p>
+                <QuestionField
+                  question={question}
+                  error={errors[question._id]}
+                  value={answers[question._id]}
+                  onChange={(val) => setAnswer(question._id, val)}
+                  inputRef={question._id === firstErrorKey ? firstInvalidRef : undefined}
+                />
+              </FormSection>
+            );
+          })}
+
+          {/* Navigation Controls */}
+          <div className="form-actions" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', marginTop: '2rem' }}>
+            {currentPage > 1 ? (
+              <Button type="button" variant="ghost" onClick={handlePrevPage}>
+                ← {t('respond.prevPage') || 'Previous'}
+              </Button>
+            ) : <div />}
+
+            <div style={{ display: 'flex', gap: '0.75rem' }}>
+              {currentPage < totalPages ? (
+                <Button type="button" onClick={handleNextPage}>
+                  {t('respond.nextPage') || 'Next'} →
+                </Button>
+              ) : (
+                <Button type="submit" disabled={isLoading}>
+                  {isLoading ? (t('respond.submitting') || 'Submitting...') : t('respond.submit')}
+                </Button>
+              )}
+            </div>
+          </div>
+        </form>
+      </PageShell>
+    </div>
   );
 }
+

@@ -106,7 +106,8 @@ app.get('/api/health', (_req, res) => {
 });
 
 // ── Static Files ──────────────────────────────────────────────────────────────
-app.use('/uploads/banners', express.static(path.join(process.cwd(), 'uploads/banners')));
+app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
+
 
 
 // ── Module routes ─────────────────────────────────────────────────────────────

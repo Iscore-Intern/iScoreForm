@@ -95,17 +95,21 @@ export default function EnterPrizeDrawPage({ id }) {
     questions.forEach((question) => {
       const answer = answers[question._id];
       const isFile = question.type === 'file';
+      const isCheckbox = question.type === 'checkbox';
       const blank = isFile
         ? !answer
-        : typeof answer === 'string'
-          ? !answer.trim()
-          : answer === undefined || answer === null;
+        : isCheckbox
+          ? !Array.isArray(answer) || answer.length === 0
+          : typeof answer === 'string'
+            ? !answer.trim()
+            : answer === undefined || answer === null;
 
       if (question.isRequired && blank) {
-        if (question.type === 'multipleChoice') nextErrors[question._id] = t('validation.chooseOption');
+        if (question.type === 'multipleChoice' || question.type === 'checkbox') nextErrors[question._id] = t('validation.chooseOption');
         else if (question.type === 'rating') nextErrors[question._id] = t('validation.chooseRating');
         else nextErrors[question._id] = t('validation.answerRequired');
       }
+
 
       if (!blank && question.type === 'email' && !EMAIL_PATTERN.test(String(answer).trim())) {
         nextErrors[question._id] = t('validation.emailInvalid');
