@@ -110,6 +110,29 @@ export const usePrizeDrawStore = create((set) => ({
     }
   },
 
+  toggleEntryBlock: async (drawId, entryId, isBlocked) => {
+    try {
+      const data = await api.togglePrizeDrawEntryBlock(drawId, entryId, isBlocked);
+      set((state) => {
+        if (!state.entries?.items) return state;
+        const updatedItems = state.entries.items.map((item) =>
+          item._id === entryId ? { ...item, isBlocked: data?.isBlocked ?? !item.isBlocked } : item
+        );
+        return {
+          entries: {
+            ...state.entries,
+            items: updatedItems,
+          },
+        };
+      });
+      return data;
+    } catch (error) {
+      throw error;
+    }
+  },
+
+
+
   uploadExcelEntries: async (id, file) => {
     set({ isLoading: true, error: null });
     try {

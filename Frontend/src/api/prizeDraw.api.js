@@ -137,4 +137,33 @@ export const downloadPrizeDrawTemplate = (id) => {
   });
 };
 
+/**
+ * Toggles or sets whether an entrant is excluded from winning.
+ * @param {string} drawId - Prize Draw ID
+ * @param {string} entryId - Entry ID
+ * @param {boolean} [isBlocked]
+ * @returns {Promise<Object>}
+ */
+export const togglePrizeDrawEntryBlock = (drawId, entryId, isBlocked) => {
+  return axiosClient.post(`/prize-draws/${drawId}/entries/${entryId}/toggle-block`, {
+    isBlocked,
+  });
+};
+
+/**
+ * Bulk sets excluded status for multiple entrants.
+ * @param {string} drawId - Prize Draw ID
+ * @param {string[]} entryIds
+ * @param {boolean} isBlocked
+ * @returns {Promise<Object>}
+ */
+export const batchSetPrizeDrawEntryBlock = (drawId, entryIds, isBlocked) => {
+  return axiosClient.post(`/prize-draws/${drawId}/entries/batch-block`, {
+    entryIds,
+    isBlocked,
+  });
+};
+
+
+
 

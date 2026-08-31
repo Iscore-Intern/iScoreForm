@@ -47,6 +47,11 @@ const prizeDrawEntrySchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    isBlocked: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
     // Set when the draw is questionnaire-gated: the answers submitted alongside
     // this entry, stored in the questionnaire's own responses collection.
     questionnaireResponseId: {
@@ -55,6 +60,7 @@ const prizeDrawEntrySchema = new mongoose.Schema(
       default: null,
     },
   },
+
   {
     timestamps: true,
   },

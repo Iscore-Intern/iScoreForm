@@ -77,4 +77,26 @@ export async function list(req, res) {
   sendPaginated(res, result.items, result.total, result.page, result.limit);
 }
 
+/**
+ * PATCH /api/prize-draws/:id/entries/:entryId/toggle-block
+ */
+export async function toggleBlock(req, res) {
+  const entry = await entryService.toggleBlockEntry(
+    req.params.id,
+    req.params.entryId,
+    req.body?.isBlocked,
+  );
+  sendSuccess(res, entry, entry.isBlocked ? 'Participant excluded from winning' : 'Participant can now win');
+}
+
+/**
+ * PATCH /api/prize-draws/:id/entries/batch-block
+ */
+export async function batchBlock(req, res) {
+  const { entryIds, isBlocked } = req.body || {};
+  const result = await entryService.batchSetBlockStatus(req.params.id, entryIds || [], isBlocked);
+  sendSuccess(res, result, 'Participants updated');
+}
+
+
 
