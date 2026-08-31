@@ -121,7 +121,14 @@ export const strings = {
       resetConfirmBody: 'This clears the {count} winner(s) already drawn and lets the wheel be spun again. The current result will not be kept.',
       resetConfirm: 'Yes, reset the draw',
       resetCancel: 'Keep the result',
+      fullscreen: 'Full Screen',
+      exitFullscreen: 'Exit Full Screen',
+      soundOn: 'Sound: ON',
+      soundMuted: 'Sound: OFF',
+      pressSpaceToSpin: 'Click wheel or press Space to spin',
+      clickToSpinPrompt: 'Click the wheel to spin!',
     },
+
     respond: {
       questionOf: 'Question {number} of {total}',
       ratingLow: 'Not at all',
@@ -425,7 +432,14 @@ export const strings = {
       resetConfirmBody: 'سيؤدي هذا إلى مسح {count} فائز تم سحبهم والسماح بإدارة العجلة من جديد. لن يتم الاحتفاظ بالنتيجة الحالية.',
       resetConfirm: 'نعم، أعد التعيين',
       resetCancel: 'الاحتفاظ بالنتيجة',
+      fullscreen: 'ملء الشاشة (وضع العرض)',
+      exitFullscreen: 'إنهاء وضع ملء الشاشة',
+      soundOn: 'الصوت: مفعّل',
+      soundMuted: 'الصوت: مكتوم',
+      pressSpaceToSpin: 'انقر على العجلة أو اضغط مسافة للتدوير',
+      clickToSpinPrompt: 'انقر على العجلة للتدوير!',
     },
+
     respond: {
       questionOf: 'السؤال {number} من {total}',
       ratingLow: 'إطلاقاً',
