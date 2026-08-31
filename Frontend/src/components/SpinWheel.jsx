@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { startSpinTicks } from '../utils/wheelAudio';
 
 const FULL_TURNS = 6;
 const SPIN_MS = 6000;
@@ -24,17 +25,9 @@ function edgePoint(angleDeg, radius) {
 
 /**
  * Sizing that keeps a wheel readable whether it holds 5 names or 500.
- *
- * Labels run along their spoke, so the segment's angular width limits how
- * TALL the text can be, while the radial span limits how LONG it can be.
  */
 function metrics(count, longestName) {
   const segmentAngle = 360 / count;
-
-  // A wedge is narrowest at its inner end, so that is where text height is
-  // decided: labels that start further out sit in a wider part of the wedge
-  // and can be larger, but have less radial room to run. Rather than guess,
-  // try the range and keep the biggest text that still fits the longest name.
   const target = Math.min(24, Math.max(longestName, 6));
   let best = null;
   let fallback = null;
@@ -47,7 +40,6 @@ function metrics(count, longestName) {
     if (maxChars >= target && (!best || fontSize > best.fontSize)) best = { fontSize, maxChars };
   }
 
-  // Nothing fits the longest name whole — take the largest text and truncate.
   const chosen = best || fallback;
 
   return {
@@ -55,8 +47,6 @@ function metrics(count, longestName) {
     fontSize: chosen.fontSize,
     maxChars: Math.max(5, chosen.maxChars),
     strokeWidth: Math.max(0.04, Math.min(0.4, 14 / count)),
-    // Past a few hundred names the text is thinner than a hairline; the wedges
-    // and the winner highlight carry the wheel from there.
     showLabels: chosen.fontSize > 0.5,
   };
 }
@@ -64,37 +54,58 @@ function metrics(count, longestName) {
 /**
  * A gameshow wheel that lands on a winner decided elsewhere.
  *
- * The result is never chosen here — `winnerIndex` comes from the server, and
- * the wheel is rotated so that segment finishes under the pointer.
- *
  * @param {object} props
  * @param {Array<{name: string, employeeId: string}>} props.segments - Every entrant.
  * @param {number|null} props.winnerIndex - Segment to land on, or null when idle.
  * @param {number} props.spinToken - Change this to trigger a new spin.
  * @param {Function} props.onSettled - Called once the wheel stops.
+ * @param {Function} [props.onSpinClick] - Called when the wheel or center hub is clicked.
+ * @param {boolean} [props.canSpin] - Whether clicking the wheel is permitted.
+ * @param {boolean} [props.isMuted] - Whether tick audio is muted.
  */
-export default function SpinWheel({ segments, winnerIndex, spinToken, onSettled }) {
+export default function SpinWheel({
+  segments,
+  winnerIndex,
+  spinToken,
+  onSettled,
+  onSpinClick,
+  canSpin = false,
+  isMuted = false,
+}) {
   const [rotation, setRotation] = useState(0);
   const [spinning, setSpinning] = useState(false);
   const [settledIndex, setSettledIndex] = useState(null);
   const turnsRef = useRef(0);
   const settleTimer = useRef(null);
+  const audioStopRef = useRef(null);
 
-  const safeSegments = Array.isArray(segments) && segments.length > 0
-    ? segments
-    : [{ name: 'Ready to spin', employeeId: '' }];
+  const safeSegments =
+    Array.isArray(segments) && segments.length > 0
+      ? segments
+      : [{ name: 'Ready to spin', employeeId: '' }];
 
   const count = Math.max(safeSegments.length, 1);
   const longestName = safeSegments.reduce((max, segment) => Math.max(max, (segment?.name || '').length), 6);
   const { segmentAngle, fontSize, maxChars, strokeWidth, showLabels } = metrics(count, longestName);
 
   useEffect(() => {
-    if (spinToken === 0 || winnerIndex === null || winnerIndex === undefined) return undefined;
+    if (spinToken === 0 || winnerIndex === null || winnerIndex === undefined) {
+      setSpinning(false);
+      if (audioStopRef.current) {
+        audioStopRef.current();
+        audioStopRef.current = null;
+      }
+      return undefined;
+    }
 
     setSettledIndex(null);
 
-    // Land the winning segment's centre under the pointer at 12 o'clock, with a
-    // little jitter so it never stops dead centre twice running.
+    // Stop any previous tick timer
+    if (audioStopRef.current) {
+      audioStopRef.current();
+      audioStopRef.current = null;
+    }
+
     const jitter = (Math.random() - 0.5) * segmentAngle * 0.6;
     const target = -(winnerIndex * segmentAngle + segmentAngle / 2) + jitter;
     turnsRef.current += FULL_TURNS;
@@ -109,87 +120,148 @@ export default function SpinWheel({ segments, winnerIndex, spinToken, onSettled 
 
     setSpinning(true);
     setRotation(next);
+
+    // Start Web Audio decelerating ticks
+    audioStopRef.current = startSpinTicks(SPIN_MS, isMuted);
+
     settleTimer.current = setTimeout(() => {
+      if (audioStopRef.current) {
+        audioStopRef.current();
+        audioStopRef.current = null;
+      }
       setSpinning(false);
       setSettledIndex(winnerIndex);
       onSettled?.();
     }, SPIN_MS);
 
-    return () => clearTimeout(settleTimer.current);
+    return () => {
+      clearTimeout(settleTimer.current);
+      if (audioStopRef.current) {
+        audioStopRef.current();
+        audioStopRef.current = null;
+      }
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spinToken]);
 
+  const handleWheelClick = () => {
+    if (canSpin && !spinning) {
+      onSpinClick?.();
+    }
+  };
+
+
   return (
-    <div className="wheel">
+    <div
+      className={`wheel ${canSpin && !spinning ? 'wheel--interactive' : ''}`}
+      onClick={handleWheelClick}
+      role={canSpin && !spinning ? 'button' : undefined}
+      tabIndex={canSpin && !spinning ? 0 : -1}
+      onKeyDown={(e) => {
+        if (canSpin && !spinning && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          handleWheelClick();
+        }
+      }}
+      aria-label={`Prize wheel with ${count} participants. ${canSpin && !spinning ? 'Click or press Space to spin.' : ''}`}
+    >
       <div className="wheel__pointer" aria-hidden="true" />
-      <svg
-        className="wheel__svg"
-        viewBox="0 0 100 100"
-        role="img"
-        aria-label={`Prize wheel showing ${count} names`}
-        direction="ltr"
-        style={{ direction: 'ltr' }}
+      <div
+        className="wheel__disc"
+        style={{
+          transform: `rotate(${rotation}deg) translateZ(0)`,
+          transition: spinning ? `transform ${SPIN_MS}ms cubic-bezier(0.16, 1, 0.3, 1)` : 'none',
+        }}
       >
-        <g
+        <svg
+          className="wheel__svg"
+          viewBox="0 0 100 100"
+          role="img"
+          aria-label={`Prize wheel showing ${count} names`}
           direction="ltr"
           style={{
             direction: 'ltr',
-            transform: `rotate(${rotation}deg)`,
-            transformOrigin: '50% 50%',
-            transition: spinning ? `transform ${SPIN_MS}ms cubic-bezier(0.16, 1, 0.3, 1)` : 'none',
+            cursor: spinning ? 'wait' : canSpin ? 'pointer' : 'default',
           }}
         >
-          {safeSegments.map((segment, index) => {
-            const start = index * segmentAngle;
-            const end = start + segmentAngle;
-            const [x1, y1] = edgePoint(start, 48);
-            const [x2, y2] = edgePoint(end, 48);
-            const largeArc = segmentAngle > 180 ? 1 : 0;
-            const mid = start + segmentAngle / 2;
-            const isWinner = settledIndex === index;
-            const segName = segment?.name || '';
-            const label =
-              segName.length > maxChars
-                ? `${segName.slice(0, maxChars - 1)}…`
-                : segName;
+          <g direction="ltr" style={{ direction: 'ltr' }}>
+            {safeSegments.map((segment, index) => {
+              const start = index * segmentAngle;
+              const end = start + segmentAngle;
+              const [x1, y1] = edgePoint(start, 48);
+              const [x2, y2] = edgePoint(end, 48);
+              const largeArc = segmentAngle > 180 ? 1 : 0;
+              const mid = start + segmentAngle / 2;
+              const isWinner = settledIndex === index;
+              const segName = segment?.name || '';
+              const label =
+                segName.length > maxChars
+                  ? `${segName.slice(0, maxChars - 1)}…`
+                  : segName;
 
+              return (
+                <g key={segment.entryId || index}>
+                  <path
+                    d={
+                      count === 1
+                        ? 'M 50 2 A 48 48 0 1 1 49.9 2 Z'
+                        : `M 50 50 L ${x1} ${y1} A 48 48 0 ${largeArc} 1 ${x2} ${y2} Z`
+                    }
+                    fill={isWinner ? '#ffd166' : FILLS[index % FILLS.length]}
+                    stroke="#ffffff"
+                    strokeWidth={isWinner ? Math.max(strokeWidth, 0.5) : strokeWidth}
+                    className={isWinner ? 'wheel__segment wheel__segment--won' : 'wheel__segment'}
+                  />
+                  {showLabels && (
+                    <text
+                      x="0"
+                      y="0"
+                      fill={isWinner ? '#1f1b2e' : '#ffffff'}
+                      fontSize={fontSize}
+                      fontWeight={isWinner ? 700 : 600}
+                      dominantBaseline="middle"
+                      textAnchor="start"
+                      direction="ltr"
+                      style={{ direction: 'ltr', unicodeBidi: 'plaintext' }}
+                      transform={`rotate(${mid} 50 50) translate(50 ${50 - LABEL_OUTER}) rotate(90)`}
+                    >
+                      {label}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+          </g>
 
-            return (
-              <g key={segment.entryId || index}>
-                <path
-                  d={
-                    count === 1
-                      ? 'M 50 2 A 48 48 0 1 1 49.9 2 Z'
-                      : `M 50 50 L ${x1} ${y1} A 48 48 0 ${largeArc} 1 ${x2} ${y2} Z`
-                  }
-                  fill={isWinner ? '#ffd166' : FILLS[index % FILLS.length]}
-                  stroke={isWinner ? '#ffffff' : '#ffffff'}
-                  strokeWidth={isWinner ? Math.max(strokeWidth, 0.5) : strokeWidth}
-                  className={isWinner ? 'wheel__segment wheel__segment--won' : 'wheel__segment'}
-                />
-                {showLabels && (
-                  <text
-                    x="0"
-                    y="0"
-                    fill={isWinner ? '#1f1b2e' : '#ffffff'}
-                    fontSize={fontSize}
-                    fontWeight={isWinner ? 700 : 600}
-                    dominantBaseline="middle"
-                    textAnchor="start"
-                    direction="ltr"
-                    style={{ direction: 'ltr', unicodeBidi: 'plaintext' }}
-                    /* Sit the label on its own spoke, reading from rim to hub. */
-                    transform={`rotate(${mid} 50 50) translate(50 ${50 - LABEL_OUTER}) rotate(90)`}
-                  >
-                    {label}
-                  </text>
-                )}
-              </g>
-            );
-          })}
-        </g>
-        <circle cx="50" cy="50" r="7" fill="#ffffff" stroke="#e2e0ea" strokeWidth="0.6" />
-      </svg>
+          {/* Center Hub */}
+          <g className={`wheel__hub ${canSpin && !spinning ? 'wheel__hub--active' : ''}`}>
+            <circle
+              cx="50"
+              cy="50"
+              r="8"
+              fill="#ffffff"
+              stroke={canSpin && !spinning ? '#503996' : '#e2e0ea'}
+              strokeWidth="0.8"
+              className="wheel__hub-circle"
+            />
+            <text
+              x="50"
+              y="50.8"
+              fill={canSpin && !spinning ? '#503996' : '#8a82a5'}
+              fontSize="3"
+              fontWeight="800"
+              letterSpacing="0.05em"
+              textAnchor="middle"
+              dominantBaseline="middle"
+              className="wheel__hub-text"
+            >
+              {spinning ? '•••' : 'SPIN'}
+            </text>
+          </g>
+        </svg>
+      </div>
     </div>
   );
+
 }
+
