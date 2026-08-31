@@ -84,3 +84,23 @@ export async function deleteByIdAndDraw(prizeDrawId, entryId) {
   return PrizeDrawEntry.findOneAndDelete({ _id: entryId, prizeDrawId }).lean();
 }
 
+/**
+ * Returns all entries for a prize draw (lean).
+ * @param {string} prizeDrawId
+ * @returns {Promise<Array>}
+ */
+export async function findAllForPrizeDraw(prizeDrawId) {
+  return PrizeDrawEntry.find({ prizeDrawId }).select('employeeId name email phone').lean();
+}
+
+/**
+ * Inserts multiple entries in bulk.
+ * @param {Array<object>} entries
+ * @returns {Promise<Array>}
+ */
+export async function insertMany(entries) {
+  return PrizeDrawEntry.insertMany(entries);
+}
+
+
+

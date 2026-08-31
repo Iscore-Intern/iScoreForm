@@ -29,6 +29,13 @@ export default function PrizeDrawDashboardPage() {
   const [manualError, setManualError] = useState(null);
   const nameInputRef = useRef(null);
 
+  // Excel import state
+  const [excelLoading, setExcelLoading] = useState(false);
+  const [excelSuccess, setExcelSuccess] = useState(null);
+  const [excelError, setExcelError] = useState(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const fileInputRef = useRef(null);
+
   // Delete entrant confirmation state
   const [confirmDeleteEntry, setConfirmDeleteEntry] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -42,7 +49,10 @@ export default function PrizeDrawDashboardPage() {
     listEntries,
     addManualEntry,
     deleteEntry,
+    uploadExcelEntries,
+    downloadTemplate,
   } = usePrizeDrawStore();
+
 
   useEffect(() => {
     fetchPrizeDrawById(id).catch(() => {});
@@ -121,6 +131,45 @@ export default function PrizeDrawDashboardPage() {
       setDeleting(false);
     }
   };
+
+  const handleFileSelect = async (file) => {
+    if (!file) return;
+    setExcelError(null);
+    setExcelSuccess(null);
+    setExcelLoading(true);
+
+    try {
+      const result = await uploadExcelEntries(id, file);
+      const added = result?.addedCount || 0;
+      const skipped = result?.skippedCount || 0;
+      if (skipped > 0) {
+        setExcelSuccess(t('prizeDashboard.excelImportPartial', { count: added, skipped }));
+      } else {
+        setExcelSuccess(t('prizeDashboard.excelImportSuccess', { count: added, filename: file.name }));
+      }
+      setWheelRevision((rev) => rev + 1);
+      await listEntries(id, { page, limit: PAGE_SIZE, search: appliedSearch || undefined });
+    } catch (err) {
+      setExcelError(err.message || 'Failed to import Excel file.');
+    } finally {
+      setExcelLoading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleDrop = (event) => {
+    event.preventDefault();
+    setIsDragging(false);
+    const files = event.dataTransfer?.files;
+    if (files && files.length > 0) {
+      handleFileSelect(files[0]);
+    }
+  };
+
+  const handleDownloadTemplate = () => {
+    downloadTemplate(id).catch(() => {});
+  };
+
 
   if (isLoading && !draw) {
     return (
@@ -275,8 +324,81 @@ export default function PrizeDrawDashboardPage() {
         </form>
       </section>
 
+      {/* Excel Bulk Upload Section */}
+      <section className="manual-add excel-import">
+        <header
+          className="manual-add__header"
+          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem' }}
+        >
+          <div>
+            <h3 className="manual-add__title">{t('prizeDashboard.excelImportTitle')}</h3>
+            <p className="manual-add__hint">{t('prizeDashboard.excelImportHint')}</p>
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            className="btn--sm"
+            onClick={handleDownloadTemplate}
+            style={{ fontSize: '0.85rem' }}
+          >
+            📊 {t('prizeDashboard.downloadTemplate')}
+          </Button>
+        </header>
+
+        {excelError && (
+          <div className="form-alert" role="alert" style={{ marginBlockStart: 'var(--space-2)' }}>
+            {excelError}
+          </div>
+        )}
+
+        {excelSuccess && (
+          <div className="manual-add__alert--success" role="status" style={{ marginBlockStart: 'var(--space-2)' }}>
+            <span>{excelSuccess}</span>
+            <Button variant="ghost" className="btn--sm" onClick={() => setExcelSuccess(null)}>
+              ✕
+            </Button>
+          </div>
+        )}
+
+        <div
+          className={`excel-dropzone ${isDragging ? 'excel-dropzone--active' : ''}`}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setIsDragging(true);
+          }}
+          onDragLeave={() => setIsDragging(false)}
+          onDrop={handleDrop}
+          onClick={() => fileInputRef.current?.click()}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') fileInputRef.current?.click();
+          }}
+        >
+          <input
+            type="file"
+            ref={fileInputRef}
+            onChange={(e) => e.target.files?.[0] && handleFileSelect(e.target.files[0])}
+            accept=".xlsx, .xls, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel"
+            style={{ display: 'none' }}
+          />
+          <div className="excel-dropzone__content">
+            <span className="excel-dropzone__icon" aria-hidden="true">
+              📁
+            </span>
+            <div>
+              <span className="excel-dropzone__btn-text">
+                {excelLoading ? t('prizeDashboard.uploadingExcel') : t('prizeDashboard.excelUploadBtn')}
+              </span>
+              <p className="excel-dropzone__hint">{t('prizeDashboard.excelDropHint')}</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* Filter and Search Section */}
       <form className="dashboard__filters" onSubmit={applySearch}>
+
         <TextField
           label={t('prizeDashboard.search')}
           placeholder={t('prizeDashboard.searchPlaceholder')}

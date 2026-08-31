@@ -100,3 +100,25 @@ export const uploadResponseFiles = multer({
   // regularly lands between 4 and 8MB.
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
 });
+
+const EXCEL_MIME_TYPES = [
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', // .xlsx
+  'application/vnd.ms-excel', // .xls
+  'application/octet-stream',
+];
+const EXCEL_EXTENSIONS = /\.(xlsx|xls)$/i;
+
+export const uploadExcel = multer({
+  storage: multer.memoryStorage(),
+  fileFilter: (req, file, cb) => {
+    const okByMime = EXCEL_MIME_TYPES.includes(file.mimetype);
+    const okByExt = EXCEL_EXTENSIONS.test(file.originalname || '');
+    if (okByMime || okByExt) {
+      cb(null, true);
+    } else {
+      cb(new ApiError(400, 'Please upload a valid Excel file (.xlsx or .xls)'), false);
+    }
+  },
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
+});
+

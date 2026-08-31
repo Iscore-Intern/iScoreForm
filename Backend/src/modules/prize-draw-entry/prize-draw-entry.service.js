@@ -4,11 +4,13 @@
  */
 
 import { Types } from 'mongoose';
+import ExcelJS from 'exceljs';
 import ApiError from '../../utils/ApiError.js';
 import * as prizeDrawRepo from '../prize-draw/prize-draw.repository.js';
 import * as responseRepo from '../questionnaire-response/questionnaire-response.repository.js';
 import * as responseService from '../questionnaire-response/questionnaire-response.service.js';
 import * as entryRepo from './prize-draw-entry.repository.js';
+
 
 /** Shown whenever an employee tries to enter the same draw twice. */
 const DUPLICATE_ENTRY_MESSAGE =
@@ -257,4 +259,217 @@ export async function listEntries(prizeDrawId, { page = 1, limit = 10, search })
   const { items, total } = await entryRepo.findByPrizeDrawId(prizeDrawId, page, limit, search);
   return { items, total, page, limit };
 }
+
+/**
+ * Imports participants from an uploaded Excel (.xlsx/.xls) file into a prize draw.
+ * Supports flexible English & Arabic headers.
+ *
+ * @param {string} prizeDrawId
+ * @param {Buffer} fileBuffer
+ * @returns {Promise<{ totalProcessed: number, addedCount: number, skippedCount: number, errors: Array<string> }>}
+ */
+export async function importEntriesFromExcel(prizeDrawId, fileBuffer) {
+  const draw = await prizeDrawRepo.findById(prizeDrawId);
+  if (!draw) {
+    throw ApiError.notFound('This prize draw could not be found. The link may be out of date.');
+  }
+  if (draw.status === 'closed') {
+    throw ApiError.badRequest('This prize draw is closed, so entries can no longer be added.');
+  }
+  if (draw.deletedAt) {
+    throw ApiError.badRequest('This prize draw has been deleted.');
+  }
+
+  const workbook = new ExcelJS.Workbook();
+  try {
+    await workbook.xlsx.load(fileBuffer);
+  } catch {
+    throw ApiError.badRequest('The uploaded file is not a valid Excel (.xlsx) file.');
+  }
+
+  const worksheet = workbook.worksheets[0];
+  if (!worksheet || worksheet.rowCount === 0) {
+    throw ApiError.badRequest('The Excel file is empty.');
+  }
+
+  // Detect column mapping from header row (row 1)
+  const headerRow = worksheet.getRow(1);
+  let nameCol = -1;
+  let employeeIdCol = -1;
+  let emailCol = -1;
+  let phoneCol = -1;
+
+  const normalizeHeader = (val) =>
+    String(val || '')
+      .toLowerCase()
+      .trim()
+      .replace(/[\s_-]+/g, '');
+
+  headerRow.eachCell((cell, colNumber) => {
+    let rawVal = '';
+    if (cell.value != null) {
+      if (typeof cell.value === 'object' && cell.value.text) {
+        rawVal = String(cell.value.text);
+      } else {
+        rawVal = String(cell.value);
+      }
+    }
+    const norm = normalizeHeader(rawVal);
+
+    if (['name', 'fullname', 'participantname', 'employeename', 'الاسم', 'اسمالموظف', 'اسمالمشارك'].includes(norm)) {
+      nameCol = colNumber;
+    } else if (['employeeid', 'empid', 'id', 'الرقمالوظيفي', 'كودالموظف', 'رقمموظف'].includes(norm)) {
+      employeeIdCol = colNumber;
+    } else if (['email', 'emailaddress', 'e-mail', 'البريدالإلكتروني', 'ايميل'].includes(norm)) {
+      emailCol = colNumber;
+    } else if (
+      ['phone', 'phonenumber', 'mobile', 'mobilenumber', 'telephone', 'رقمالهاتف', 'الموبايل', 'تليفون'].includes(norm)
+    ) {
+      phoneCol = colNumber;
+    }
+  });
+
+  let startRow = 2;
+  if (nameCol === -1) {
+    // If no header matches, assume Column 1 is Name, Column 2 is ID, Column 3 is Email, Column 4 is Phone
+    nameCol = 1;
+    employeeIdCol = 2;
+    emailCol = 3;
+    phoneCol = 4;
+
+    const firstCellVal = String(headerRow.getCell(1).value || '').trim();
+    if (normalizeHeader(firstCellVal) === 'name' || normalizeHeader(firstCellVal) === 'الاسم') {
+      startRow = 2;
+    } else {
+      startRow = 1;
+    }
+  }
+
+  // Read existing employee IDs in this draw to avoid duplicates
+  const existingEntries = await entryRepo.findAllForPrizeDraw(prizeDrawId);
+  const existingEmpIds = new Set(
+    existingEntries
+      .map((e) => e.employeeId)
+      .filter((id) => id && !id.startsWith('__manual_')),
+  );
+
+  const seenInFileEmpIds = new Set();
+  const entriesToInsert = [];
+  let skippedCount = 0;
+  const errors = [];
+
+  for (let r = startRow; r <= worksheet.rowCount; r++) {
+    const row = worksheet.getRow(r);
+    if (!row || !row.hasValues) continue;
+
+    const getCellStr = (colIdx) => {
+      if (colIdx <= 0) return '';
+      const cell = row.getCell(colIdx);
+      if (cell.value == null) return '';
+      if (typeof cell.value === 'object' && cell.value.text) return String(cell.value.text).trim();
+      return String(cell.value).trim();
+    };
+
+    const rawName = getCellStr(nameCol);
+    if (!rawName) continue; // Skip blank name rows
+
+    const name = rawName.substring(0, 120);
+    const rawEmpId = getCellStr(employeeIdCol);
+    const email = getCellStr(emailCol).substring(0, 160);
+    const phone = getCellStr(phoneCol).substring(0, 40);
+
+    let employeeId = '';
+    if (rawEmpId) {
+      const trimmedEmpId = rawEmpId.substring(0, 60);
+      if (existingEmpIds.has(trimmedEmpId) || seenInFileEmpIds.has(trimmedEmpId)) {
+        skippedCount++;
+        errors.push(`Row ${r}: Employee ID "${trimmedEmpId}" already entered, skipped.`);
+        continue;
+      }
+      employeeId = trimmedEmpId;
+      seenInFileEmpIds.add(trimmedEmpId);
+    } else {
+      employeeId = `__manual_${new Types.ObjectId()}`;
+    }
+
+    entriesToInsert.push({
+      prizeDrawId,
+      name,
+      employeeId,
+      email: email || '',
+      phone: phone || '',
+      consent: true,
+      isManual: true,
+      questionnaireResponseId: null,
+    });
+  }
+
+  if (entriesToInsert.length === 0) {
+    if (skippedCount > 0) {
+      throw ApiError.badRequest('All entries in the Excel file were duplicates and have already been entered.');
+    }
+    throw ApiError.badRequest('No valid names found in the Excel file.');
+  }
+
+  const created = await entryRepo.insertMany(entriesToInsert);
+
+  return {
+    totalProcessed: entriesToInsert.length + skippedCount,
+    addedCount: created.length,
+    skippedCount,
+    errors,
+  };
+}
+
+/**
+ * Generates a downloadable sample Excel template for bulk participant import.
+ * @returns {Promise<{ buffer: Buffer, filename: string }>}
+ */
+export async function generateSampleExcelTemplate() {
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = 'iScore';
+  workbook.created = new Date();
+
+  const worksheet = workbook.addWorksheet('Participants');
+
+  worksheet.columns = [
+    { header: 'Full Name', key: 'name', width: 25 },
+    { header: 'Employee ID (Optional)', key: 'employeeId', width: 25 },
+    { header: 'Email (Optional)', key: 'email', width: 28 },
+    { header: 'Phone (Optional)', key: 'phone', width: 20 },
+  ];
+
+  worksheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+  worksheet.getRow(1).fill = {
+    type: 'pattern',
+    pattern: 'solid',
+    fgColor: { argb: 'FF503996' },
+  };
+
+  worksheet.addRow({
+    name: 'Sara Ahmed',
+    employeeId: 'EMP-1001',
+    email: 'sara@example.com',
+    phone: '01012345678',
+  });
+  worksheet.addRow({
+    name: 'Omar Farouk',
+    employeeId: 'EMP-1002',
+    email: 'omar@example.com',
+    phone: '01198765432',
+  });
+  worksheet.addRow({
+    name: 'Mariam Khaled',
+    employeeId: '',
+    email: '',
+    phone: '',
+  });
+
+  const buffer = await workbook.xlsx.writeBuffer();
+  return {
+    buffer: Buffer.from(buffer),
+    filename: 'sample_prize_draw_participants.xlsx',
+  };
+}
+
 

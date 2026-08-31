@@ -250,7 +250,16 @@ export const strings = {
       notAnswered: 'Not answered',
       viewAnswers: 'View questionnaire answers',
       error: 'Dashboard error',
+      excelImportTitle: 'Import from Excel (.xlsx)',
+      excelImportHint: 'Upload an Excel spreadsheet with participant names to add them in bulk.',
+      excelUploadBtn: 'Choose Excel file (.xlsx, .xls)',
+      excelDropHint: 'or drag and drop your spreadsheet here',
+      downloadTemplate: 'Download sample Excel template (.xlsx)',
+      uploadingExcel: 'Importing Excel file...',
+      excelImportSuccess: 'Successfully imported {count} participant(s) from "{filename}".',
+      excelImportPartial: 'Imported {count} participant(s) ({skipped} duplicate(s) skipped).',
     },
+
     formsList: {
       title: 'My Forms',
       createQuestionnaire: 'Create Questionnaire',
@@ -545,7 +554,16 @@ export const strings = {
       notAnswered: 'لم تتم الإجابة',
       viewAnswers: 'عرض إجابات الاستبيان',
       error: 'خطأ في لوحة المعلومات',
+      excelImportTitle: 'استيراد الأسماء من ملف إكسيل (.xlsx)',
+      excelImportHint: 'ارفع ملف إكسيل يحتوي على أسماء المشاركين لإضافتهم إلى العجلة دفعة واحدة.',
+      excelUploadBtn: 'اختر ملف إكسيل (.xlsx, .xls)',
+      excelDropHint: 'أو اسحب وأفلت ملف الإكسيل هنا',
+      downloadTemplate: 'تحميل نموذج إكسيل تجريبي (.xlsx)',
+      uploadingExcel: 'جارٍ استيراد ملف الإكسيل...',
+      excelImportSuccess: 'تم استيراد {count} مشارك بنجاح من «{filename}».',
+      excelImportPartial: 'تم استيراد {count} مشارك (تم تخطي {skipped} مشارك مكرر).',
     },
+
     formsList: {
       title: 'نماذجي',
       createQuestionnaire: 'إنشاء استبيان',

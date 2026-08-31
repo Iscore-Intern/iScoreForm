@@ -110,3 +110,31 @@ export const deletePrizeDrawEntry = (drawId, entryId) => {
   return axiosClient.delete(`/prize-draws/${drawId}/entries/${entryId}`);
 };
 
+/**
+ * Uploads an Excel file to bulk-import participants into a prize draw.
+ * @param {string} id - Prize Draw ID
+ * @param {File} file
+ * @returns {Promise<Object>}
+ */
+export const uploadPrizeDrawExcel = (id, file) => {
+  const formData = new FormData();
+  formData.append('file', file);
+  return axiosClient.post(`/prize-draws/${id}/entries/upload-excel`, formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+  });
+};
+
+/**
+ * Downloads the sample Excel template for bulk participant import.
+ * @param {string} id - Prize Draw ID
+ * @returns {Promise<Blob>}
+ */
+export const downloadPrizeDrawTemplate = (id) => {
+  return axiosClient.get(`/prize-draws/${id}/entries/template`, {
+    responseType: 'blob',
+  });
+};
+
+

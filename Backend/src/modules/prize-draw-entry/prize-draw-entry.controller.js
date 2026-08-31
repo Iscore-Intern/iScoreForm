@@ -38,6 +38,31 @@ export async function remove(req, res) {
   sendSuccess(res, entry, 'Entry removed from prize draw');
 }
 
+/**
+ * POST /api/prize-draws/:id/entries/upload-excel
+ */
+export async function uploadExcel(req, res) {
+  if (!req.file || !req.file.buffer) {
+    return res.status(400).json({ success: false, message: 'Please upload an Excel file (.xlsx or .xls)', errors: [] });
+  }
+  const result = await entryService.importEntriesFromExcel(req.params.id, req.file.buffer);
+  sendSuccess(res, result, `Successfully imported ${result.addedCount} participants from Excel`, 201);
+}
+
+/**
+ * GET /api/prize-draws/:id/entries/template
+ */
+export async function downloadTemplate(_req, res) {
+  const { buffer, filename } = await entryService.generateSampleExcelTemplate();
+  res.setHeader(
+    'Content-Type',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  );
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.send(buffer);
+}
+
+
 
 /**
  * GET /api/prize-draws/:id/entries

@@ -7,7 +7,7 @@
 import { Router } from 'express';
 import asyncHandler from '../../middlewares/asyncHandler.js';
 import validateRequest from '../../middlewares/validateRequest.js';
-import { uploadResponseFiles } from '../../middlewares/upload.js';
+import { uploadExcel, uploadResponseFiles } from '../../middlewares/upload.js';
 import * as controller from './prize-draw-entry.controller.js';
 import { createEntrySchema, createManualEntrySchema } from './prize-draw-entry.validation.js';
 
@@ -29,11 +29,22 @@ router.post(
   asyncHandler(controller.createManual),
 );
 
+// Bulk participant upload from Excel spreadsheet (.xlsx / .xls)
+router.post(
+  '/upload-excel',
+  uploadExcel.single('file'),
+  asyncHandler(controller.uploadExcel),
+);
+
+// Download sample Excel template for bulk participants
+router.get('/template', asyncHandler(controller.downloadTemplate));
+
 router.get('/', asyncHandler(controller.list));
 router.get('/check', asyncHandler(controller.checkDuplicate));
 router.delete('/:entryId', asyncHandler(controller.remove));
 
 export default router;
+
 
 
 

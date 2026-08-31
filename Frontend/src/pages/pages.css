@@ -725,3 +725,54 @@
   font-size: var(--font-size-xs);
 }
 
+.excel-import {
+  margin-block-start: var(--space-4);
+}
+
+.excel-dropzone {
+  border: 2px dashed #503996;
+  border-radius: var(--radius-md);
+  padding: var(--space-4) var(--space-6);
+  background: var(--color-bg);
+  cursor: pointer;
+  transition: all 0.2s ease-in-out;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  margin-block-start: var(--space-3);
+}
+
+.excel-dropzone:hover,
+.excel-dropzone:focus-visible,
+.excel-dropzone--active {
+  background: rgba(80, 57, 150, 0.05);
+  border-color: #503996;
+  outline: none;
+}
+
+.excel-dropzone__content {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.excel-dropzone__icon {
+  font-size: 2rem;
+}
+
+.excel-dropzone__btn-text {
+  font-weight: 700;
+  color: #503996;
+  display: block;
+}
+
+.excel-dropzone__hint {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  margin-block-start: 2px;
+}
+
+
