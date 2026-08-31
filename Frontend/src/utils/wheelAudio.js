@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Web Audio API synthesizer for prize draw wheel sound effects.
  * Synthesizes realistic mechanical tick clicks and celebratory winner fanfares
  * without external audio file dependencies.
@@ -20,6 +20,10 @@ function getAudioContext() {
   return audioCtx;
 }
 
+export function warmupAudioContext() {
+  getAudioContext();
+}
+
 /**
  * Plays a single mechanical peg tick sound.
  */
@@ -34,21 +38,21 @@ function playTick(pitch = 750, volume = 0.25) {
 
   osc.type = 'triangle';
   osc.frequency.setValueAtTime(pitch, now);
-  osc.frequency.exponentialRampToValueAtTime(pitch * 0.4, now + 0.025);
+  osc.frequency.exponentialRampToValueAtTime(pitch * 0.4, now + 0.022);
 
   filter.type = 'bandpass';
   filter.frequency.setValueAtTime(pitch, now);
-  filter.Q.setValueAtTime(3, now);
+  filter.Q.setValueAtTime(2.5, now);
 
   gain.gain.setValueAtTime(volume, now);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.028);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.025);
 
   osc.connect(filter);
   filter.connect(gain);
   gain.connect(ctx.destination);
 
   osc.start(now);
-  osc.stop(now + 0.03);
+  osc.stop(now + 0.028);
 }
 
 /**
@@ -62,6 +66,9 @@ function playTick(pitch = 750, volume = 0.25) {
 export function startSpinTicks(durationMs = 6000, isMuted = false) {
   if (isMuted) return () => {};
 
+  // Play the first mechanical tick synchronously with 0ms delay!
+  playTick(900, 0.3);
+
   let active = true;
   let timerId = null;
   const startTime = Date.now();
@@ -71,28 +78,30 @@ export function startSpinTicks(durationMs = 6000, isMuted = false) {
     const elapsed = Date.now() - startTime;
     if (elapsed >= durationMs) {
       // Final solid lock click
-      playTick(500, 0.4);
+      playTick(550, 0.4);
       return;
     }
 
     // Progress 0..1
     const t = elapsed / durationMs;
     // Cubic deceleration matching the wheel easing
-    const interval = 35 + Math.pow(t, 2.5) * 350;
-    const pitch = 850 - t * 250;
+    const interval = 30 + Math.pow(t, 2.5) * 360;
+    const pitch = 900 - t * 300;
 
-    playTick(pitch, 0.25 - t * 0.08);
+    playTick(pitch, 0.28 - t * 0.1);
 
     timerId = setTimeout(scheduleNextTick, interval);
   }
 
-  scheduleNextTick();
+  // Schedule the 2nd tick immediately after the first burst
+  timerId = setTimeout(scheduleNextTick, 30);
 
   return () => {
     active = false;
     if (timerId) clearTimeout(timerId);
   };
 }
+
 
 /**
  * Plays a triumphant winner fanfare and celebration applause.
