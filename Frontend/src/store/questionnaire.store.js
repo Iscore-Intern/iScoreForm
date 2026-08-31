@@ -97,7 +97,38 @@ export const useQuestionnaireStore = create((set) => ({
     }
   },
 
+  uploadBackground: async (id, formData) => {
+    set({ isLoading: true, error: null });
+    try {
+      const data = await api.uploadQuestionnaireBackground(id, formData);
+      set((state) => ({
+        isLoading: false,
+        activeItem: state.activeItem ? { ...state.activeItem, backgroundImage: data?.backgroundImage } : state.activeItem,
+      }));
+      return data;
+    } catch (error) {
+      set({ error: error.message, isLoading: false });
+      throw error;
+    }
+  },
+
+  deleteBackground: async (id) => {
+    set({ isLoading: true, error: null });
+    try {
+      const data = await api.deleteQuestionnaireBackground(id);
+      set((state) => ({
+        isLoading: false,
+        activeItem: state.activeItem ? { ...state.activeItem, backgroundImage: null } : state.activeItem,
+      }));
+      return data;
+    } catch (error) {
+      set({ error: error.message, isLoading: false });
+      throw error;
+    }
+  },
+
   listResponses: async (id, params) => {
+
     set({ isLoading: true, error: null, responsesData: null });
     try {
       const data = await api.listQuestionnaireResponses(id, params);

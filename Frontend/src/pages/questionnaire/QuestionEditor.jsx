@@ -13,8 +13,7 @@ export default function QuestionEditor({
   onChange,
   onRemove,
   firstInvalidRef,
-  // Surveys are scored on the satisfaction scale and the dashboard reads
-  // nothing else, so they only offer that one type.
+  pageOptions = null,
   scaleOnly = false,
 }) {
   const { t } = useLanguage();
@@ -23,6 +22,7 @@ export default function QuestionEditor({
     { value: 'short', label: t('questionnaire.types.short') || 'Short Text' },
     { value: 'long', label: t('questionnaire.types.long') || 'Long Text' },
     { value: 'multipleChoice', label: t('questionnaire.types.multipleChoice') || 'Multiple Choice' },
+    { value: 'checkbox', label: t('questionnaire.types.checkbox') || 'Checkbox (Multiple selection)' },
     { value: 'rating', label: t('questionnaire.types.rating') || 'Rating' },
     { value: 'number', label: 'Number' },
     { value: 'email', label: 'Email' },
@@ -57,7 +57,7 @@ export default function QuestionEditor({
   };
 
   const handleTypeChange = (type) => {
-    const needsOptions = type === 'multipleChoice';
+    const needsOptions = type === 'multipleChoice' || type === 'checkbox';
     onChange({
       ...question,
       type,
@@ -71,17 +71,31 @@ export default function QuestionEditor({
     });
   };
 
+  const hasOptions = question.type === 'multipleChoice' || question.type === 'checkbox';
+
   return (
     <div className="question-card">
       <div className="question-card__header">
         <span className="question-card__number">
           {t('questionnaire.question', { number: index + 1 })}
         </span>
-        {canRemove && (
-          <Button variant="danger-ghost" onClick={onRemove}>
-            {t('questionnaire.removeQuestion')}
-          </Button>
-        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+          {pageOptions && pageOptions.length > 1 && (
+            <div style={{ minWidth: '120px' }}>
+              <Select
+                aria-label={t('questionnaire.assignToPage') || 'Page'}
+                options={pageOptions}
+                value={question.pageNumber || 1}
+                onChange={(event) => onChange({ ...question, pageNumber: Number(event.target.value) || 1 })}
+              />
+            </div>
+          )}
+          {canRemove && (
+            <Button variant="danger-ghost" onClick={onRemove}>
+              {t('questionnaire.removeQuestion')}
+            </Button>
+          )}
+        </div>
       </div>
 
       <TextField
@@ -93,8 +107,8 @@ export default function QuestionEditor({
         onChange={(event) => onChange({ ...question, text: event.target.value })}
       />
 
-      <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-start' }}>
-        <div style={{ flex: 1 }}>
+      <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-start', flexWrap: 'wrap' }}>
+        <div style={{ flex: 1, minWidth: '220px' }}>
           <Select
             label={t('questionnaire.questionType')}
             options={typeOptions}
@@ -114,7 +128,7 @@ export default function QuestionEditor({
         </div>
       </div>
 
-      {question.type === 'multipleChoice' && (
+      {hasOptions && (
         <div className="options">
           <span className="options__label">{t('questionnaire.options')}</span>
           {question.options.map((option, optionIndex) => (
@@ -126,7 +140,7 @@ export default function QuestionEditor({
                 error={errors.options?.[option.id]}
                 onChange={(event) => updateOption(option.id, event.target.value)}
               />
-              {question.options.length > 2 && (
+              {question.options.length > 1 && (
                 <Button
                   variant="danger-ghost"
                   onClick={() => removeOption(option.id)}
@@ -146,3 +160,4 @@ export default function QuestionEditor({
     </div>
   );
 }
+

@@ -23,10 +23,10 @@ export function validateQuestionnaire({ title, description, questions }, t) {
       questionErrors.text = t('validation.questionTextRequired');
     }
 
-    if (question.type === 'multipleChoice') {
+    if (question.type === 'multipleChoice' || question.type === 'checkbox') {
       const filled = question.options.filter((option) => !isBlank(option.value));
-      if (filled.length < 2) {
-        questionErrors.optionsList = t('validation.minOptions');
+      if (filled.length < 1) {
+        questionErrors.optionsList = t('validation.minOptions') || 'Add at least one choice.';
       }
       question.options.forEach((option) => {
         if (isBlank(option.value)) {
@@ -34,6 +34,7 @@ export function validateQuestionnaire({ title, description, questions }, t) {
         }
       });
     }
+
 
     if (questionErrors.text || questionErrors.optionsList || Object.keys(questionErrors.options).length) {
       errors.questions[question.id] = questionErrors;

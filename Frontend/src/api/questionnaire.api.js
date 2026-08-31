@@ -81,6 +81,25 @@ export const listQuestionnaireResponses = (id, params) => {
 };
 
 /**
+ * Uploads a background image for a questionnaire.
+ * @param {string} id
+ * @param {FormData} formData - Contains the 'background' file
+ * @returns {Promise<Object>}
+ */
+export const uploadQuestionnaireBackground = (id, formData) => {
+  return axiosClient.post(`/questionnaires/${id}/background`, formData);
+};
+
+/**
+ * Removes the custom background image for a questionnaire.
+ * @param {string} id
+ * @returns {Promise<Object>}
+ */
+export const deleteQuestionnaireBackground = (id) => {
+  return axiosClient.delete(`/questionnaires/${id}/background`);
+};
+
+/**
  * Exports all responses for a questionnaire as an XLSX file.
  * Returns a Blob (responseType: 'blob' bypasses the JSON unwrapper).
  * @param {string} id - Questionnaire ID
@@ -91,3 +110,4 @@ export const exportQuestionnaireResponses = (id) => {
     responseType: 'blob',
   });
 };
+

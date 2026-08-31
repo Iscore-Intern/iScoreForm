@@ -6,7 +6,7 @@
 import { Router } from 'express';
 import asyncHandler from '../../middlewares/asyncHandler.js';
 import validateRequest from '../../middlewares/validateRequest.js';
-import { uploadBanner } from '../../middlewares/upload.js';
+import { uploadBanner, uploadBackground } from '../../middlewares/upload.js';
 import * as controller from './questionnaire.controller.js';
 import {
   createQuestionnaireSchema,
@@ -29,4 +29,13 @@ router.post(
   asyncHandler(controller.uploadBanner)
 );
 
+// Background upload & removal
+router.post(
+  '/:id/background',
+  uploadBackground.single('background'),
+  asyncHandler(controller.uploadBackground)
+);
+router.delete('/:id/background', asyncHandler(controller.deleteBackground));
+
 export default router;
+

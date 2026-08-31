@@ -10,10 +10,11 @@ const responseItemSchema = Joi.object({
     'string.empty': 'Your answers could not be read. Please reload the page and try again.',
     'any.required': 'Your answers could not be read. Please reload the page and try again.',
   }),
-  type: Joi.string().valid('short', 'long', 'multipleChoice', 'rating', 'number', 'email', 'date', 'file', 'scale').required().messages({
+  type: Joi.string().valid('short', 'long', 'multipleChoice', 'checkbox', 'rating', 'number', 'email', 'date', 'file', 'scale').required().messages({
     'any.only': 'Your answers could not be read. Please reload the page and try again.',
     'any.required': 'Your answers could not be read. Please reload the page and try again.',
   }),
+
   // Answer validation is handled by the service since it depends on question.isRequired and files
   answer: Joi.any().optional(),
 });
