@@ -500,6 +500,8 @@
   box-shadow: 0 8px 24px rgba(80, 57, 150, 0.3);
   animation: winner-pop 420ms cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
   overflow: hidden;
+  box-sizing: border-box;
+  max-width: 100%;
 }
 
 @keyframes winner-pop {
@@ -517,13 +519,20 @@
 .winner-card__name {
   font-size: var(--font-size-xl);
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1.25;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  max-width: 100%;
 }
 
 .winner-card__id {
   font-size: var(--font-size-sm);
   opacity: 0.9;
+  word-break: break-all;
+  overflow-wrap: anywhere;
 }
+
 
 /* Confetti: pure CSS, no dependency. */
 .confetti {
@@ -964,13 +973,15 @@
   border: 2px solid #ffd166;
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6), 0 0 30px rgba(255, 209, 102, 0.3);
   border-radius: 20px;
-  padding: 2.5rem 3.5rem;
+  padding: 2.5rem 3rem;
   text-align: center;
   color: #ffffff;
   position: relative;
-  max-width: 500px;
+  max-width: 580px;
   width: 90%;
+  box-sizing: border-box;
   animation: winner-pop 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
+  overflow: hidden;
 }
 
 .fullscreen-winner-card__crown {
@@ -994,17 +1005,24 @@
 }
 
 .fullscreen-winner-card__name {
-  font-size: 2.4rem;
+  font-size: clamp(1.4rem, 4vw, 2.2rem);
   font-weight: 800;
   margin: 0.5rem 0;
-  line-height: 1.2;
+  line-height: 1.25;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  max-width: 100%;
 }
 
 .fullscreen-winner-card__id {
   font-size: 1.1rem;
   opacity: 0.85;
   display: block;
+  word-break: break-all;
+  overflow-wrap: anywhere;
 }
+
 
 /* Fullscreen Winners Drawer */
 .fullscreen-drawer {
