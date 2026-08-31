@@ -89,7 +89,7 @@ export default function SpinWheel({
   const { segmentAngle, fontSize, maxChars, strokeWidth, showLabels } = metrics(count, longestName);
 
   useEffect(() => {
-    if (spinToken === 0) {
+    if (spinToken === 0 || winnerIndex === null || winnerIndex === undefined) {
       setSpinning(false);
       if (audioStopRef.current) {
         audioStopRef.current();
@@ -106,24 +106,23 @@ export default function SpinWheel({
       audioStopRef.current = null;
     }
 
-    // Start Web Audio decelerating ticks immediately
-    audioStopRef.current = startSpinTicks(SPIN_MS, isMuted);
-    setSpinning(true);
-
-    const winIdx = winnerIndex != null ? winnerIndex : 0;
     const jitter = (Math.random() - 0.5) * segmentAngle * 0.6;
-    const target = -(winIdx * segmentAngle + segmentAngle / 2) + jitter;
+    const target = -(winnerIndex * segmentAngle + segmentAngle / 2) + jitter;
     turnsRef.current += FULL_TURNS;
     const next = turnsRef.current * 360 + target;
 
     if (prefersReducedMotion()) {
       setRotation(next);
-      setSettledIndex(winIdx);
+      setSettledIndex(winnerIndex);
       onSettled?.();
       return undefined;
     }
 
+    setSpinning(true);
     setRotation(next);
+
+    // Start Web Audio decelerating ticks
+    audioStopRef.current = startSpinTicks(SPIN_MS, isMuted);
 
     settleTimer.current = setTimeout(() => {
       if (audioStopRef.current) {
@@ -131,7 +130,7 @@ export default function SpinWheel({
         audioStopRef.current = null;
       }
       setSpinning(false);
-      setSettledIndex(winnerIndex != null ? winnerIndex : 0);
+      setSettledIndex(winnerIndex);
       onSettled?.();
     }, SPIN_MS);
 
@@ -145,21 +144,12 @@ export default function SpinWheel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spinToken]);
 
-  // If winnerIndex updates shortly after spinToken starts
-  useEffect(() => {
-    if (spinning && winnerIndex != null) {
-      const jitter = (Math.random() - 0.5) * segmentAngle * 0.6;
-      const target = -(winnerIndex * segmentAngle + segmentAngle / 2) + jitter;
-      const next = turnsRef.current * 360 + target;
-      setRotation(next);
-    }
-  }, [spinning, winnerIndex, segmentAngle]);
-
   const handleWheelClick = () => {
     if (canSpin && !spinning) {
       onSpinClick?.();
     }
   };
+
 
   return (
     <div

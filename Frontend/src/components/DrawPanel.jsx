@@ -44,10 +44,12 @@ export default function DrawPanel({ drawId, draw, entryCount, wheelRevision }) {
     });
   };
 
+  const [isSpinning, setIsSpinning] = useState(false);
+
+
   const winners = draw?.winners || [];
   const winnerCount = draw?.winnerCount || 1;
   const isComplete = winners.length >= winnerCount;
-  const isSpinning = spinToken > 0 && !revealed;
   const canSpin = !isDrawing && !isSpinning && !isComplete && entryCount > 0;
 
   const shownWinners = isSpinning ? winners.slice(0, -1) : winners;
@@ -73,38 +75,32 @@ export default function DrawPanel({ drawId, draw, entryCount, wheelRevision }) {
     if (!canSpin) return;
     setSpinError(null);
     setRevealed(null);
-    setPendingWinner(null);
-    setWinnerIndex(null);
-
-    // Start spin animation and audio ticks instantly on user click!
-    setSpinToken((token) => token + 1);
 
     try {
       const result = await drawWinner(drawId);
       setSegments(result.segments);
       setWinnerIndex(result.winnerIndex);
       setPendingWinner(result.winner);
+      setIsSpinning(true);
+      setSpinToken((token) => token + 1);
     } catch (error) {
       setSpinError(error.message);
-      setSpinToken(0);
-      setWinnerIndex(null);
-      setPendingWinner(null);
+      setIsSpinning(false);
     }
   }, [canSpin, drawId, drawWinner]);
 
   const handleSettled = () => {
+    setIsSpinning(false);
     if (pendingWinner) {
       setRevealed(pendingWinner);
-    } else if (draw?.winners?.length > 0) {
-      setRevealed(draw.winners[draw.winners.length - 1]);
     }
     playWinnerCelebration(isMuted);
   };
 
-
   const handleReset = async () => {
     setConfirmingReset(false);
     setSpinError(null);
+    setIsSpinning(false);
     try {
       await resetWinners(drawId);
       setSegments([]);
@@ -117,6 +113,7 @@ export default function DrawPanel({ drawId, draw, entryCount, wheelRevision }) {
       setSpinError(error.message);
     }
   };
+
 
   // Keyboard shortcut listeners (Space/Enter to spin, Escape to exit fullscreen, M to mute, F to fullscreen)
   useEffect(() => {
