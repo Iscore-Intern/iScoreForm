@@ -261,17 +261,18 @@ export default function RespondQuestionnairePage({ id }) {
 
   const customBgStyle = form.backgroundImage
     ? {
-        backgroundImage: `linear-gradient(rgba(244, 246, 250, 0.88), rgba(244, 246, 250, 0.94)), url(http://localhost:3000${form.backgroundImage})`,
+        backgroundImage: `url(${form.backgroundImage.startsWith('blob:') || form.backgroundImage.startsWith('http') ? form.backgroundImage : `http://localhost:3000${form.backgroundImage}`})`,
         backgroundSize: 'cover',
-        backgroundPosition: 'center',
+        backgroundPosition: 'center top',
         backgroundAttachment: 'fixed',
         minHeight: '100vh',
       }
     : undefined;
 
   return (
-    <div style={customBgStyle}>
+    <div style={customBgStyle} className={form.backgroundImage ? 'form-custom-bg-wrapper' : ''}>
       <PageShell title={form.title} subtitle={form.description || undefined}>
+
         {form.imageBanner && (
           <div style={{ marginBottom: '2rem' }}>
             <img 
