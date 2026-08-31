@@ -142,12 +142,14 @@ export default function PrizeDrawDashboardPage() {
     try {
       await toggleEntryBlock(id, entry._id);
       setWheelRevision((rev) => rev + 1);
+      await listEntries(id, { page, limit: PAGE_SIZE, search: appliedSearch || undefined });
     } catch (err) {
-      setManualError(err.message);
+      setManualError(err.message || 'Failed to update participant eligibility.');
     } finally {
       setTogglingEntryId(null);
     }
   };
+
 
   const handleFileSelect = async (file) => {
 

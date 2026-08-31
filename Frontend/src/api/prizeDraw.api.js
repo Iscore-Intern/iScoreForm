@@ -145,7 +145,7 @@ export const downloadPrizeDrawTemplate = (id) => {
  * @returns {Promise<Object>}
  */
 export const togglePrizeDrawEntryBlock = (drawId, entryId, isBlocked) => {
-  return axiosClient.patch(`/prize-draws/${drawId}/entries/${entryId}/toggle-block`, {
+  return axiosClient.post(`/prize-draws/${drawId}/entries/${entryId}/toggle-block`, {
     isBlocked,
   });
 };
@@ -158,11 +158,12 @@ export const togglePrizeDrawEntryBlock = (drawId, entryId, isBlocked) => {
  * @returns {Promise<Object>}
  */
 export const batchSetPrizeDrawEntryBlock = (drawId, entryIds, isBlocked) => {
-  return axiosClient.patch(`/prize-draws/${drawId}/entries/batch-block`, {
+  return axiosClient.post(`/prize-draws/${drawId}/entries/batch-block`, {
     entryIds,
     isBlocked,
   });
 };
+
 
 
 
