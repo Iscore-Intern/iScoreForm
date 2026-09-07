@@ -6,6 +6,7 @@
 import ApiError from '../../utils/ApiError.js';
 import * as questionnaireRepo from '../questionnaire/questionnaire.repository.js';
 import * as dashboardRepo from './dashboard.repository.js';
+import { buildRowResolver } from '../../shared/branching.js';
 
 /** Question types free-text or file — never charted, only counted toward excludedCount. */
 const EXCLUDED_TYPES = ['short', 'long', 'email', 'file'];
@@ -13,21 +14,6 @@ const CATEGORICAL_TYPES = ['multipleChoice', 'checkbox', 'rating', 'scale'];
 
 const RATING_VALUES = ['1', '2', '3', '4', '5'];
 const SCALE_VALUES = ['very_happy', 'happy', 'neutral', 'not_happy', 'very_unhappy'];
-
-/**
- * Reports whether an aggregated row belongs to a question.
- *
- * Responses written before `questionId` existed have none, so a form with
- * older responses yields *two* aggregation groups per question — one keyed
- * by id, one text-only. Both must be summed for a question's true count, or
- * every legacy answer is dropped.
- * @param {{ key: string|null, text: string }} row
- * @param {object} question
- * @returns {boolean}
- */
-function rowBelongsToQuestion(row, question) {
-  return row.key === String(question._id) || (row.key == null && row.text === question.text);
-}
 
 function round1(n) {
   return Math.round(n * 10) / 10;
@@ -95,6 +81,11 @@ export async function getDashboardData(formId) {
 
   const { totalResponses, answered, categorical, numeric, dates } = await dashboardRepo.aggregateDashboard(formId);
 
+  // Each row is resolved to one question rather than filtered per question, so
+  // two questions sharing the same wording cannot both claim the same answers.
+  const resolveRow = buildRowResolver(form.questions);
+  const rowsFor = (rows, question) => rows.filter((row) => resolveRow(row) === question);
+
   const questions = [];
   let excludedCount = 0;
 
@@ -105,7 +96,7 @@ export async function getDashboardData(formId) {
     }
 
     const answeredCount = answered
-      .filter((row) => rowBelongsToQuestion(row, question))
+      .filter((row) => resolveRow(row) === question)
       .reduce((sum, row) => sum + row.count, 0);
     const skippedCount = Math.max(totalResponses - answeredCount, 0);
 
@@ -119,7 +110,7 @@ export async function getDashboardData(formId) {
 
     if (CATEGORICAL_TYPES.includes(question.type)) {
       const counts = new Map();
-      for (const row of categorical.filter((row) => rowBelongsToQuestion(row, question))) {
+      for (const row of rowsFor(categorical, question)) {
         const value = String(row.value);
         counts.set(value, (counts.get(value) || 0) + row.count);
       }
@@ -143,7 +134,7 @@ export async function getDashboardData(formId) {
       }
       questions.push(entry);
     } else if (question.type === 'number') {
-      const matched = numeric.filter((row) => rowBelongsToQuestion(row, question));
+      const matched = rowsFor(numeric, question);
       const count = matched.reduce((sum, row) => sum + row.count, 0);
       const sum = matched.reduce((total, row) => total + row.sum, 0);
 
@@ -159,7 +150,7 @@ export async function getDashboardData(formId) {
       });
     } else if (question.type === 'date') {
       const monthCounts = new Map();
-      for (const row of dates.filter((row) => rowBelongsToQuestion(row, question))) {
+      for (const row of rowsFor(dates, question)) {
         monthCounts.set(row.month, (monthCounts.get(row.month) || 0) + row.count);
       }
 

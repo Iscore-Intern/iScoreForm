@@ -14,6 +14,10 @@ const responseItemSchema = Joi.object({
   type: Joi.string()
     .valid('short', 'long', 'multipleChoice', 'rating', 'number', 'email', 'date', 'file', 'scale')
     .required(),
+  // Lets the service match an answer to its question by identity rather than by
+  // text. Optional: older clients do not send it, and the service falls back.
+  questionKey: Joi.string().trim().max(64).optional(),
+
   // Answer validation lives in the questionnaire-response service, which knows
   // which questions are required and which files arrived.
   answer: Joi.any().optional(),

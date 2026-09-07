@@ -42,8 +42,15 @@ export async function aggregateDashboard(formId) {
       {
         $project: {
           _id: 0,
+          // questionKey survives an edit; questionId does not, but is all that
+          // answers stored before the key existed have. The service treats an
+          // identity that matches no live question as absent and falls back to
+          // the text, which is how those older answers stay attached.
           key: {
-            $cond: [{ $ifNull: ['$responses.questionId', false] }, { $toString: '$responses.questionId' }, null],
+            $ifNull: [
+              '$responses.questionKey',
+              { $cond: [{ $ifNull: ['$responses.questionId', false] }, { $toString: '$responses.questionId' }, null] },
+            ],
           },
           text: '$responses.question',
           type: '$responses.type',

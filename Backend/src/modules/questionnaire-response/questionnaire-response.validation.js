@@ -15,6 +15,10 @@ const responseItemSchema = Joi.object({
     'any.required': 'Your answers could not be read. Please reload the page and try again.',
   }),
 
+  // Lets the service match an answer to its question by identity rather than by
+  // text. Optional: older clients do not send it, and the service falls back.
+  questionKey: Joi.string().trim().max(64).optional(),
+
   // Answer validation is handled by the service since it depends on question.isRequired and files
   answer: Joi.any().optional(),
 });

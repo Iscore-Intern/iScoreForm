@@ -34,6 +34,16 @@ const responseItemSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       required: false,
     },
+
+    // The question's stable key, also set from the form rather than the client.
+    // Unlike questionId this survives editing the form, so it is what the
+    // dashboard and the export match on; questionId is kept as the bridge for
+    // answers stored before this field existed.
+    questionKey: {
+      type: String,
+      required: false,
+      trim: true,
+    },
   },
   { _id: false },
 );

@@ -9,6 +9,7 @@ import ExcelJS from 'exceljs';
 import ApiError from '../../utils/ApiError.js';
 import * as questionnaireRepo from '../questionnaire/questionnaire.repository.js';
 import * as responseRepo from './questionnaire-response.repository.js';
+import { buildRowResolver, questionKeyOf } from '../../shared/branching.js';
 import { ZipArchive } from 'archiver';
 
 /**
@@ -125,11 +126,21 @@ export async function submitResponse(questionnaireId, data, files = []) {
   const safEmpId = sanitizeFilenamePart(data.employeeId);
   const filenameBase = `${safFirst}_${safLast}_${safEmpId}`;
 
+  // Identity first, text second: two questions can share wording, but a client
+  // new enough to send questionKey leaves no doubt which one it answered.
+  const findClientItem = (question) => {
+    const key = questionKeyOf(question);
+    return (
+      data.responses?.find((r) => r.questionKey && r.questionKey === key)
+      || data.responses?.find((r) => r.question === question.text)
+    );
+  };
+
   const responses = [];
   // Validate each question in the questionnaire
   for (const question of questionnaire.questions) {
-    const responseItem = data.responses?.find((r) => r.question === question.text);
-    
+    const responseItem = findClientItem(question);
+
     // Check if required
     if (question.isRequired && (!responseItem || responseItem.answer === undefined || responseItem.answer === '')) {
       // For file types, check if a file was uploaded for this question
@@ -144,7 +155,12 @@ export async function submitResponse(questionnaireId, data, files = []) {
     if (!responseItem && question.type !== 'file') continue; // Not required and not answered
     
     // Base item
-    const item = { question: question.text, type: question.type, questionId: question._id };
+    const item = {
+      question: question.text,
+      type: question.type,
+      questionId: question._id,
+      questionKey: questionKeyOf(question),
+    };
 
     // Validate and process based on type
     if (question.type === 'file') {
@@ -399,6 +415,11 @@ export async function exportResponses(questionnaireId) {
     fgColor: { argb: 'FFE2E8F0' },
   };
 
+  // Answers are matched by identity, falling back to text — the same rule the
+  // dashboard uses. Without it, editing a form (which re-mints question ids)
+  // would export blank columns for every answer collected before the edit.
+  const resolveRow = buildRowResolver(questionnaire.questions);
+
   // Add data rows
   for (const response of items) {
     const row = {
@@ -411,8 +432,17 @@ export async function exportResponses(questionnaireId) {
     };
 
     // Map each question answer
+    const answerByQuestion = new Map();
+    for (const item of response.responses || []) {
+      const owner = resolveRow({
+        key: item.questionKey || (item.questionId && String(item.questionId)) || null,
+        text: item.question,
+      });
+      if (owner && !answerByQuestion.has(owner)) answerByQuestion.set(owner, item);
+    }
+
     for (const question of questionnaire.questions) {
-      const answerItem = response.responses?.find(r => r.question === question.text);
+      const answerItem = answerByQuestion.get(question);
       if (!answerItem) {
         row[`q_${question._id}`] = '';
       } else if (answerItem.type === 'file' && answerItem.answer?.storedName) {
