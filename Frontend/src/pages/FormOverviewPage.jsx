@@ -68,9 +68,7 @@ export default function FormOverviewPage() {
 
   const kind = isDraw
     ? t('formsList.typePrizeDraw')
-    : form.formType === 'survey'
-      ? 'Survey'
-      : t('formsList.typeQuestionnaire');
+    : t('formsList.typeQuestionnaire');
 
   const isDeleted = Boolean(form.deletedAt);
   const isClosed = form.status === 'closed';
@@ -78,7 +76,6 @@ export default function FormOverviewPage() {
 
   const openReplies = () => {
     if (isDraw) navigate(`/prize-dashboard/${id}`);
-    else if (form.formType === 'survey') navigate(`/survey-dashboard/${id}`);
     else navigate(`/responses/${id}`);
   };
 
@@ -153,6 +150,11 @@ export default function FormOverviewPage() {
 
       <div className="form-actions" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
         <Button onClick={openReplies}>{repliesLabel}</Button>
+        {!isDraw && (
+          <Button variant="secondary" onClick={() => navigate(`/dashboard/${id}`)}>
+            {t('dashboard.openButton')}
+          </Button>
+        )}
         <Button
           variant="secondary"
           disabled={!canEdit}

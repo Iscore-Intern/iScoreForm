@@ -1,0 +1,111 @@
+/* ── Dashboard page (screen) ─────────────────────────────────────────────── */
+.dash-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.dash-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: var(--space-5);
+}
+
+.dashboard-card {
+  background: var(--color-bg);
+  border-radius: var(--radius-md);
+  padding: var(--space-5);
+  box-shadow: var(--shadow-card);
+}
+
+.dashboard-card__header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.dashboard-card__badge {
+  display: inline-block;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  border-radius: var(--radius-pill);
+  padding: 2px 10px;
+}
+
+.dashboard-card__title {
+  font-size: var(--font-size-lg);
+  margin-block-start: var(--space-2);
+}
+
+.dashboard-card__meta {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  margin-block: var(--space-1) var(--space-4);
+}
+
+.dashboard-card__empty {
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+/* Rendered always; shown only in print, below. */
+.dash-print-header {
+  display: none;
+}
+
+/* ── Print ────────────────────────────────────────────────────────────────── */
+@page {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+@media print {
+  /* The fixed radial wash otherwise repeats on every printed sheet. */
+  body::before {
+    display: none !important;
+  }
+
+  .shell__header,
+  .shell__hero,
+  .lang-switch,
+  .dash-actions {
+    display: none !important;
+  }
+
+  .shell__main {
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .dash-print-header {
+    display: block;
+    margin-block-end: 12px;
+  }
+
+  .dash-grid {
+    display: block;
+  }
+
+  .dashboard-card {
+    break-inside: avoid;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+    box-shadow: none;
+    border: 1px solid var(--color-border);
+    margin-block-end: 12px;
+  }
+
+  .dashboard-card__header,
+  .dashboard-card__title {
+    break-after: avoid;
+  }
+}
