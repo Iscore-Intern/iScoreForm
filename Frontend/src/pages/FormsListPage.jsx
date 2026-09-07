@@ -81,9 +81,7 @@ export default function FormsListPage() {
   const typeLabel = (form) =>
     form.formType === 'prizeDraw'
       ? t('formsList.typePrizeDraw')
-      : form.formType === 'survey'
-        ? 'Survey'
-        : t('formsList.typeQuestionnaire');
+      : t('formsList.typeQuestionnaire');
 
   const deletedItems = deletedData?.items || [];
   const retentionDays = deletedData?.retentionDays ?? 14;
@@ -226,15 +224,7 @@ export default function FormsListPage() {
                           {copiedId === form._id ? t('formsList.copied') : t('formsList.copyLink')}
                         </Button>
 
-                        {form.formType === 'survey' ? (
-                          <Button
-                            variant="ghost"
-                            onClick={() => navigate(`/survey-dashboard/${form._id}`)}
-                            style={{ padding: '0.25rem 0.5rem', fontSize: '0.85rem' }}
-                          >
-                            Survey Dashboard
-                          </Button>
-                        ) : form.formType === 'prizeDraw' ? (
+                        {form.formType === 'prizeDraw' ? (
                           <Button
                             variant="primary"
                             onClick={() => navigate(`/prize-dashboard/${form._id}`)}

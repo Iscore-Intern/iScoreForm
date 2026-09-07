@@ -144,7 +144,7 @@ export async function submitResponse(questionnaireId, data, files = []) {
     if (!responseItem && question.type !== 'file') continue; // Not required and not answered
     
     // Base item
-    const item = { question: question.text, type: question.type };
+    const item = { question: question.text, type: question.type, questionId: question._id };
 
     // Validate and process based on type
     if (question.type === 'file') {

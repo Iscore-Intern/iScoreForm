@@ -25,6 +25,15 @@ const responseItemSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.Mixed,
       required: [true, 'Answer is required'],
     },
+
+    // Set from the form's own question document at submit time, never from
+    // the client. Lets the dashboard aggregate by question identity instead
+    // of matching on text. Responses written before this field existed have
+    // none — the dashboard falls back to matching by text for those.
+    questionId: {
+      type: mongoose.Schema.Types.ObjectId,
+      required: false,
+    },
   },
   { _id: false },
 );

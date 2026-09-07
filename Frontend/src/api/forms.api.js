@@ -25,7 +25,7 @@ const basePathFor = (formType) =>
  * Moves a form to Recently Deleted. It stays recoverable, and its responses
  * stay readable, for the retention window.
  * @param {string} id
- * @param {string} formType - 'prizeDraw' | 'survey' | 'standard'
+ * @param {string} formType - 'prizeDraw' | 'standard'
  * @returns {Promise<Object>}
  */
 export const deleteForm = (id, formType) => {
@@ -35,7 +35,7 @@ export const deleteForm = (id, formType) => {
 /**
  * Brings a form back out of Recently Deleted.
  * @param {string} id
- * @param {string} formType - 'prizeDraw' | 'survey' | 'standard'
+ * @param {string} formType - 'prizeDraw' | 'standard'
  * @returns {Promise<Object>}
  */
 export const restoreForm = (id, formType) => {
