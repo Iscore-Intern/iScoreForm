@@ -9,7 +9,7 @@ import ExcelJS from 'exceljs';
 import ApiError from '../../utils/ApiError.js';
 import * as questionnaireRepo from '../questionnaire/questionnaire.repository.js';
 import * as responseRepo from './questionnaire-response.repository.js';
-import { buildRowResolver, questionKeyOf } from '../../shared/branching.js';
+import { buildRowResolver, computeVisibility, questionKeyOf } from '../../shared/branching.js';
 import { ZipArchive } from 'archiver';
 
 /**
@@ -136,10 +136,31 @@ export async function submitResponse(questionnaireId, data, files = []) {
     );
   };
 
+  // Branching is decided from what was actually submitted, before any of it
+  // is validated or cast — computeVisibility only needs the raw answer.
+  const answersByKey = new Map();
+  for (const question of questionnaire.questions) {
+    const responseItem = findClientItem(question);
+    if (responseItem) answersByKey.set(questionKeyOf(question), responseItem.answer);
+  }
+  const visibility = computeVisibility(questionnaire.questions, answersByKey);
+  const hiddenQuestionKeys = [];
+
   const responses = [];
   // Validate each question in the questionnaire
   for (const question of questionnaire.questions) {
     const responseItem = findClientItem(question);
+    const key = questionKeyOf(question);
+
+    // A question branched away from is never required and is never stored —
+    // even if a buggy or hostile client sent an answer for it, discarding it
+    // here is what makes the stored row set server-authoritative, which is
+    // what makes "not shown" (as opposed to "left blank") trustworthy in the
+    // export and dashboard.
+    if (visibility.get(key) === false) {
+      hiddenQuestionKeys.push(key);
+      continue;
+    }
 
     // Check if required
     if (question.isRequired && (!responseItem || responseItem.answer === undefined || responseItem.answer === '')) {
@@ -234,6 +255,7 @@ export async function submitResponse(questionnaireId, data, files = []) {
       firstName: data.firstName,
       lastName: data.lastName,
       responses,
+      hiddenQuestionKeys,
     });
   } catch (error) {
     // Two submissions from the same employee can race past the check above;
@@ -441,10 +463,16 @@ export async function exportResponses(questionnaireId) {
       if (owner && !answerByQuestion.has(owner)) answerByQuestion.set(owner, item);
     }
 
+    // Responses predating hiddenQuestionKeys have none, which correctly reads
+    // as "everything was shown" for them.
+    const hiddenKeys = Array.isArray(response.hiddenQuestionKeys) ? response.hiddenQuestionKeys : [];
+
     for (const question of questionnaire.questions) {
       const answerItem = answerByQuestion.get(question);
       if (!answerItem) {
-        row[`q_${question._id}`] = '';
+        // Three distinguishable states: "Not shown" (branched away from),
+        // empty (shown but left blank), and the answer itself.
+        row[`q_${question._id}`] = hiddenKeys.includes(questionKeyOf(question)) ? 'Not shown' : '';
       } else if (answerItem.type === 'file' && answerItem.answer?.storedName) {
         row[`q_${question._id}`] = answerItem.answer.storedName;
       } else {

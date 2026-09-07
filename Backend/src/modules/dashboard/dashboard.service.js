@@ -6,7 +6,7 @@
 import ApiError from '../../utils/ApiError.js';
 import * as questionnaireRepo from '../questionnaire/questionnaire.repository.js';
 import * as dashboardRepo from './dashboard.repository.js';
-import { buildRowResolver } from '../../shared/branching.js';
+import { buildRowResolver, questionKeyOf } from '../../shared/branching.js';
 
 /** Question types free-text or file — never charted, only counted toward excludedCount. */
 const EXCLUDED_TYPES = ['short', 'long', 'email', 'file'];
@@ -79,12 +79,18 @@ export async function getDashboardData(formId) {
     throw ApiError.notFound('This form could not be found. The link may be out of date.');
   }
 
-  const { totalResponses, answered, categorical, numeric, dates } = await dashboardRepo.aggregateDashboard(formId);
+  const { totalResponses, answered, categorical, numeric, dates, hiddenCounts } =
+    await dashboardRepo.aggregateDashboard(formId);
 
   // Each row is resolved to one question rather than filtered per question, so
   // two questions sharing the same wording cannot both claim the same answers.
   const resolveRow = buildRowResolver(form.questions);
   const rowsFor = (rows, question) => rows.filter((row) => resolveRow(row) === question);
+
+  // hiddenCounts is keyed by questionKey directly (it comes from
+  // hiddenQuestionKeys, not from an answer row), so it is looked up by key
+  // rather than through resolveRow.
+  const notShownCountByKey = new Map(hiddenCounts.map((row) => [row.key, row.count]));
 
   const questions = [];
   let excludedCount = 0;
@@ -98,7 +104,11 @@ export async function getDashboardData(formId) {
     const answeredCount = answered
       .filter((row) => resolveRow(row) === question)
       .reduce((sum, row) => sum + row.count, 0);
-    const skippedCount = Math.max(totalResponses - answeredCount, 0);
+    const notShownCount = notShownCountByKey.get(questionKeyOf(question)) || 0;
+    const shownCount = Math.max(totalResponses - notShownCount, 0);
+    // Skipped means "saw it and left it blank" — someone it was never shown
+    // to was never given the chance to skip it.
+    const skippedCount = Math.max(shownCount - answeredCount, 0);
 
     const base = {
       questionId: String(question._id),
@@ -106,6 +116,8 @@ export async function getDashboardData(formId) {
       type: question.type,
       answeredCount,
       skippedCount,
+      notShownCount,
+      shownCount,
     };
 
     if (CATEGORICAL_TYPES.includes(question.type)) {

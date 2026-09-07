@@ -27,13 +27,16 @@ const CATEGORICAL_VALUE_TYPES = ['string', 'int', 'long', 'double', 'decimal', '
  * something other than a plain scalar (an object, a nested array, null).
  * An empty array answer counts toward `answered` but unwinds to nothing, so
  * it produces no bucket rows — that is expected, not a bug.
+ * `hiddenQuestionKeys` is per-response, not per-answer-row, so it cannot be
+ * read off the `$unwind`ed `responses` pipeline the rest of this aggregation
+ * shares — it is grouped in its own promise instead.
  * @param {string} formId
- * @returns {Promise<{ totalResponses: number, answered: Array, categorical: Array, numeric: Array, dates: Array }>}
+ * @returns {Promise<{ totalResponses: number, answered: Array, categorical: Array, numeric: Array, dates: Array, hiddenCounts: Array }>}
  */
 export async function aggregateDashboard(formId) {
   const questionnaireId = new mongoose.Types.ObjectId(formId);
 
-  const [totalResponses, [facets]] = await Promise.all([
+  const [totalResponses, [facets], hiddenCounts] = await Promise.all([
     QuestionnaireResponse.countDocuments({ questionnaireId }),
     QuestionnaireResponse.aggregate([
       { $match: { questionnaireId } },
@@ -164,8 +167,14 @@ export async function aggregateDashboard(formId) {
         },
       },
     ]),
+    QuestionnaireResponse.aggregate([
+      { $match: { questionnaireId } },
+      { $unwind: '$hiddenQuestionKeys' },
+      { $group: { _id: '$hiddenQuestionKeys', count: { $sum: 1 } } },
+      { $project: { _id: 0, key: '$_id', count: 1 } },
+    ]),
   ]);
 
   // A form with no responses at all leaves nothing for $facet to emit.
-  return { totalResponses, answered: [], categorical: [], numeric: [], dates: [], ...facets };
+  return { totalResponses, answered: [], categorical: [], numeric: [], dates: [], ...facets, hiddenCounts };
 }

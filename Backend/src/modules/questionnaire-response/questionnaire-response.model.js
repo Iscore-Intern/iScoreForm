@@ -74,9 +74,23 @@ const questionnaireResponseSchema = new mongoose.Schema(
     responses: {
       type: [responseItemSchema],
       validate: {
-        validator: (v) => Array.isArray(v) && v.length > 0,
-        message: 'At least one response is required',
+        // No longer required to be non-empty: a respondent can now legitimately
+        // branch past every question and answer nothing at all. Authoring
+        // validation guarantees every form has at least one unconditional
+        // question, so this can no longer be used to detect a broken payload.
+        validator: (v) => Array.isArray(v),
+        message: 'Responses must be a list',
       },
+    },
+    // Keys of questions this respondent branched away from, so the export and
+    // dashboard can tell "not shown" apart from "shown and left blank". Set
+    // once at submit time rather than recomputed later — recomputing would
+    // re-interpret history every time a rule or its source question changes.
+    // Absent on responses submitted before this field existed, which reads
+    // correctly as "everything was shown" for them.
+    hiddenQuestionKeys: {
+      type: [String],
+      default: [],
     },
   },
   {

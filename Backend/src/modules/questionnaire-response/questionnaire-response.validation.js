@@ -37,9 +37,12 @@ export const createResponseSchema = Joi.object({
     'string.empty': 'Please enter your last name',
     'any.required': 'Please enter your last name',
   }),
-  // Joi will automatically JSON parse a string into an array if the schema is array
-  responses: Joi.array().items(responseItemSchema).min(1).required().messages({
-    'array.min': 'Please answer at least one question before submitting',
-    'any.required': 'Please answer at least one question before submitting',
+  // Joi will automatically JSON parse a string into an array if the schema is array.
+  // No .min(1): a respondent can legitimately branch past every question and
+  // answer nothing. This only ever meant "the payload parsed", not "you
+  // answered something" — the real invariant lives in authoring validation,
+  // which requires every form to have at least one unconditional question.
+  responses: Joi.array().items(responseItemSchema).required().messages({
+    'any.required': 'Your answers could not be read. Please reload the page and try again.',
   }),
 });
