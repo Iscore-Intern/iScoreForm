@@ -5,6 +5,20 @@
 
 import mongoose from 'mongoose';
 
+// A branching rule: this question is shown only if the source question
+// (named by key) was answered with one of `values`. `_id: false` because
+// this is a value, not an identity of its own.
+const showIfSchema = new mongoose.Schema(
+  {
+    questionKey: {
+      type: String,
+      required: true,
+    },
+    values: [String],
+  },
+  { _id: false },
+);
+
 const questionSchema = new mongoose.Schema(
   {
     text: {
@@ -48,6 +62,10 @@ const questionSchema = new mongoose.Schema(
       trim: true,
       maxlength: [64, 'Question key cannot exceed 64 characters'],
     },
+    // Absent means "no rule". Deliberately no default object — a stray {}
+    // would read as a rule with no source, and every question would need to
+    // explicitly opt out rather than opting in.
+    showIf: { type: showIfSchema, default: undefined },
   },
 );
 

@@ -54,10 +54,26 @@ function reconcileQuestionKeys(incoming, existing) {
 /**
  * Business rules that apply to a questionnaire's questions however it is saved.
  *
+ * `strict` gates the checks that only make sense for an array the client just
+ * submitted (key uniqueness and branching rules). `updateQuestionnaire` falls
+ * back to the questions already stored when a partial update (e.g. just
+ * `{ status: 'closed' }`) omits `questions`, and that stored array may predate
+ * these rules entirely — running strict checks against it would 400 a plain
+ * status change on an old form.
+ *
  * @param {Array} questions
+ * @param {object} [options]
+ * @param {boolean} [options.strict=true] - Enforce branching/key invariants.
  * @throws {ApiError} 400 describing the first question that breaks a rule.
  */
-function assertQuestionsAreValid(questions) {
+function assertQuestionsAreValid(questions, { strict = true } = {}) {
+  // key -> question, holding only questions processed so far. A rule can
+  // therefore only ever resolve to an earlier question, which is what makes
+  // a reference cycle structurally impossible.
+  const seenByKey = new Map();
+  const seenKeys = new Set();
+  let hasUnconditionalQuestion = false;
+
   for (const question of questions) {
     if (question.type === 'multipleChoice') {
       const validOptions = (question.options || []).filter((o) => o && o.trim());
@@ -67,6 +83,56 @@ function assertQuestionsAreValid(questions) {
         );
       }
     }
+
+    if (strict) {
+      if (question.key) {
+        if (seenKeys.has(question.key)) {
+          throw ApiError.badRequest(
+            `Two questions on this form share the same identity. Please reload the form and try again.`,
+          );
+        }
+        seenKeys.add(question.key);
+      }
+
+      if (!question.showIf) {
+        hasUnconditionalQuestion = true;
+      } else {
+        const source = seenByKey.get(question.showIf.questionKey);
+        if (!source) {
+          throw ApiError.badRequest(
+            `"${question.text}" is set to show based on a question that doesn't come before it. Please choose an earlier question.`,
+          );
+        }
+        if (source.type !== 'multipleChoice') {
+          throw ApiError.badRequest(
+            `"${question.text}" can only show based on a multiple-choice question. Please pick a different question.`,
+          );
+        }
+        // The editor lets an author move a question to a later page without
+        // reordering the array, which could otherwise strand a page-1
+        // conditional behind a page-3 trigger.
+        if (source.pageNumber > question.pageNumber) {
+          throw ApiError.badRequest(
+            `"${question.text}" shows based on a question from a later page. Please move it after "${source.text}", or choose a different question.`,
+          );
+        }
+        const sourceOptions = (source.options || []).filter((o) => o && o.trim());
+        const staleValue = (question.showIf.values || []).find((value) => !sourceOptions.includes(value));
+        if (staleValue) {
+          throw ApiError.badRequest(
+            `"${question.text}" shows when "${source.text}" is answered "${staleValue}", but that is no longer one of its choices. Please update the rule.`,
+          );
+        }
+      }
+
+      if (question.key) seenByKey.set(question.key, question);
+    }
+  }
+
+  // Otherwise a respondent whose answers hide every other question would be
+  // shown nothing at all.
+  if (strict && questions.length > 0 && !hasUnconditionalQuestion) {
+    throw ApiError.badRequest('At least one question must not depend on another question being answered a certain way.');
   }
 }
 
@@ -128,9 +194,12 @@ export async function updateQuestionnaire(id, data) {
   }
 
   // An update may change the questions or leave them as they are — the rule
-  // has to see the combination that will actually be stored.
+  // has to see the combination that will actually be stored. Only run the
+  // strict (key/branching) checks when the client actually submitted an
+  // array: a partial update such as `{ status: 'closed' }` falls back to the
+  // stored questions, which may predate these rules entirely.
   const nextQuestions = data.questions || existing.questions || [];
-  assertQuestionsAreValid(nextQuestions);
+  assertQuestionsAreValid(nextQuestions, { strict: Boolean(data.questions) });
 
   // Only a submitted array is re-keyed. An update that leaves the questions
   // alone (closing the form, say) must not rewrite them.

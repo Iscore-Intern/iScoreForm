@@ -27,6 +27,12 @@ const questionSchema = Joi.object({
   // this field is keyed by its 24-hex _id, and .guid() would reject those on the
   // first save of an older form.
   key: Joi.string().trim().max(64).pattern(/^[A-Za-z0-9_-]+$/).optional(),
+  // Shows this question only if an earlier question (named by key) was
+  // answered with one of `values`. Absent/null means "no rule".
+  showIf: Joi.object({
+    questionKey: Joi.string().trim().max(64).required(),
+    values: Joi.array().items(Joi.string().trim().max(200)).min(1).required(),
+  }).allow(null).optional(),
   options: Joi.when('type', {
     is: Joi.valid('multipleChoice', 'checkbox'),
     then: Joi.array().items(Joi.string().trim().max(200)).min(1).required().messages({
