@@ -12,7 +12,7 @@ const responseItemSchema = Joi.object({
     'any.required': 'Your answers could not be read. Please reload the page and try again.',
   }),
   type: Joi.string()
-    .valid('short', 'long', 'multipleChoice', 'rating', 'number', 'email', 'date', 'file', 'scale')
+    .valid('short', 'long', 'multipleChoice', 'checkbox', 'rating', 'number', 'email', 'date', 'file', 'scale')
     .required(),
   // Lets the service match an answer to its question by identity rather than by
   // text. Optional: older clients do not send it, and the service falls back.
