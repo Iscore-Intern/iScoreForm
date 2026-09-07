@@ -11,6 +11,7 @@ import { DESCRIPTION_MAX, TITLE_MAX, hasErrors, validateQuestionnaire } from '..
 import QuestionEditor from './questionnaire/QuestionEditor';
 import { useQuestionnaireStore } from '../store/questionnaire.store';
 import { questionKeyOf } from '../shared/branching';
+import { pruneBranching } from '../utils/branching';
 
 // `key` is the question's identity everywhere: it goes to the server, comes
 // back unchanged, and is what stored answers are matched on. The editor reuses
@@ -26,6 +27,9 @@ const newQuestion = (type = 'short', pageNumber = 1) => {
     // Required by default; the editor offers an "Optional" tick to opt out.
     isRequired: true,
     options: [],
+    // { questionKey, values } — show this question only when an earlier
+    // multipleChoice question was answered one of `values`. null = always shown.
+    showIf: null,
   };
 };
 
@@ -58,7 +62,8 @@ const formFromApi = (data) => {
     pages,
     questions: (data.questions || []).map((question) => {
       // Anything not listed here is dropped, and the save payload below would
-      // then persist the loss — so the key has to be carried through by hand.
+      // then persist the loss — so the key (and the showIf rule that
+      // references keys) has to be carried through by hand.
       const key = questionKeyOf(question);
       return {
         id: key,
@@ -68,6 +73,9 @@ const formFromApi = (data) => {
         pageNumber: question.pageNumber || 1,
         isRequired: Boolean(question.isRequired),
         options: (question.options || []).map((value) => ({ id: crypto.randomUUID(), value })),
+        showIf: question.showIf
+          ? { questionKey: question.showIf.questionKey, values: [...(question.showIf.values || [])] }
+          : null,
       };
     }),
   };
@@ -94,6 +102,9 @@ export default function CreateQuestionnairePage() {
   // a question is renamed out from under their stored answers.
   const [replyCount, setReplyCount] = useState(0);
   const [loadFailed, setLoadFailed] = useState(false);
+  // Show-if rules dropped by pruneBranching after a structural edit (a
+  // question removed, retyped, moved to another page, or an option removed).
+  const [droppedRules, setDroppedRules] = useState([]);
   const firstInvalidRef = useRef(null);
   const fileInputRef = useRef(null);
   const bgInputRef = useRef(null);
@@ -146,12 +157,31 @@ export default function CreateQuestionnairePage() {
   };
 
   const updateQuestion = (updated) => {
-    setValues((current) => ({
-      ...current,
-      questions: current.questions.map((question) =>
-        question.id === updated.id ? updated : question,
-      ),
-    }));
+    const previous = values.questions.find((question) => question.id === updated.id);
+    const optionIdsBefore = new Set((previous?.options || []).map((option) => option.id));
+    const optionIdsAfter = new Set((updated.options || []).map((option) => option.id));
+    const optionRemoved = [...optionIdsBefore].some((id) => !optionIdsAfter.has(id));
+    // Only a structural edit invalidates rules — never a plain rename, which
+    // fires this on every keystroke and would otherwise nuke a rule before
+    // the author finishes typing.
+    const structural =
+      previous &&
+      (previous.type !== updated.type ||
+        previous.pageNumber !== updated.pageNumber ||
+        optionRemoved);
+
+    const nextQuestions = values.questions.map((question) =>
+      question.id === updated.id ? updated : question,
+    );
+
+    if (!structural) {
+      setValues((current) => ({ ...current, questions: nextQuestions }));
+      return;
+    }
+
+    const { questions: pruned, dropped } = pruneBranching(nextQuestions);
+    if (dropped.length) setDroppedRules((current) => [...current, ...dropped]);
+    setValues((current) => ({ ...current, questions: pruned }));
   };
 
   const addQuestion = (pageNumber = activePage) => {
@@ -186,28 +216,32 @@ export default function CreateQuestionnairePage() {
 
   const removePage = (pageNumberToRemove) => {
     if (values.pages.length <= 1) return;
-    setValues((current) => {
-      // Re-assign questions from removed page to previous page (or page 1)
-      const targetPage = Math.max(1, pageNumberToRemove - 1);
-      const updatedQuestions = current.questions.map((q) => {
-        if (q.pageNumber === pageNumberToRemove) {
-          return { ...q, pageNumber: targetPage };
-        } else if (q.pageNumber > pageNumberToRemove) {
-          return { ...q, pageNumber: q.pageNumber - 1 };
-        }
-        return q;
-      });
 
-      const updatedPages = current.pages
-        .filter((p) => p.pageNumber !== pageNumberToRemove)
-        .map((p, idx) => ({ ...p, pageNumber: idx + 1 }));
-
-      return {
-        ...current,
-        pages: updatedPages,
-        questions: updatedQuestions,
-      };
+    // Re-assign questions from removed page to previous page (or page 1)
+    const targetPage = Math.max(1, pageNumberToRemove - 1);
+    const reassignedQuestions = values.questions.map((q) => {
+      if (q.pageNumber === pageNumberToRemove) {
+        return { ...q, pageNumber: targetPage };
+      } else if (q.pageNumber > pageNumberToRemove) {
+        return { ...q, pageNumber: q.pageNumber - 1 };
+      }
+      return q;
     });
+
+    const updatedPages = values.pages
+      .filter((p) => p.pageNumber !== pageNumberToRemove)
+      .map((p, idx) => ({ ...p, pageNumber: idx + 1 }));
+
+    // Page reassignment can strand a rule behind its source (or the other
+    // way around), so re-check every rule against the moved pages.
+    const { questions: pruned, dropped } = pruneBranching(reassignedQuestions);
+    if (dropped.length) setDroppedRules((current) => [...current, ...dropped]);
+
+    setValues((current) => ({
+      ...current,
+      pages: updatedPages,
+      questions: pruned,
+    }));
 
     setActivePage((curr) => (curr >= pageNumberToRemove ? Math.max(1, curr - 1) : curr));
   };
@@ -236,9 +270,13 @@ export default function CreateQuestionnairePage() {
   };
 
   const removeQuestion = (id) => {
+    const remaining = values.questions.filter((question) => question.id !== id);
+    const { questions: pruned, dropped } = pruneBranching(remaining);
+    if (dropped.length) setDroppedRules((current) => [...current, ...dropped]);
+
     setValues((current) => ({
       ...current,
-      questions: current.questions.filter((question) => question.id !== id),
+      questions: pruned,
     }));
   };
 
@@ -281,12 +319,13 @@ export default function CreateQuestionnairePage() {
       // Literal, not read from state — this is what self-heals legacy 'survey' docs.
       formType: 'standard',
       pages: values.pages,
-      questions: values.questions.map(({ key, text, type, options, isRequired, pageNumber }) => ({
+      questions: values.questions.map(({ key, text, type, options, isRequired, pageNumber, showIf }) => ({
         key,
         text: text.trim(),
         type,
         isRequired,
         pageNumber: pageNumber || 1,
+        showIf,
         ...(type === 'multipleChoice' || type === 'checkbox'
           ? { options: options.map((option) => option.value.trim()).filter(Boolean) }
           : {}),
@@ -344,6 +383,7 @@ export default function CreateQuestionnairePage() {
     setErrors({});
     setBannerError(null);
     setBackgroundError(null);
+    setDroppedRules([]);
     setSaved(null);
     clearError();
     if (fileInputRef.current) fileInputRef.current.value = '';
@@ -547,6 +587,29 @@ export default function CreateQuestionnairePage() {
           </div>
         </FormSection>
 
+        {droppedRules.length > 0 && (
+          <div className="notice" role="status" style={{ marginBottom: '1.5rem', textAlign: 'start' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem' }}>
+              <div>
+                <h2 className="notice__title">{t('questionnaire.branching.noticeTitle')}</h2>
+                <ul className="notice__body" style={{ margin: 0, paddingInlineStart: '1.2rem' }}>
+                  {droppedRules.map((item, idx) => (
+                    <li key={idx}>
+                      {t('questionnaire.branching.noticeItem', {
+                        question: item.text.trim() || t('questionnaire.branching.untitledQuestion'),
+                        reason: t(`questionnaire.branching.reasons.${item.reason}`),
+                      })}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <Button type="button" variant="ghost" onClick={() => setDroppedRules([])}>
+                {t('common.dismiss')}
+              </Button>
+            </div>
+          </div>
+        )}
+
         {/* ── Questions & Multi-Page Section ── */}
         <FormSection
           title={t('questionnaire.questionsSection')}
@@ -631,6 +694,22 @@ export default function CreateQuestionnairePage() {
           ) : (
             activePageQuestions.map((question, pageIdx) => {
               const globalIndex = values.questions.findIndex((q) => q.id === question.id);
+              // Only earlier, non-blank multipleChoice questions on the same
+              // or an earlier page can be a trigger for this question.
+              const availableSources = values.questions
+                .slice(0, globalIndex === -1 ? pageIdx : globalIndex)
+                .filter(
+                  (candidate) =>
+                    candidate.type === 'multipleChoice' &&
+                    candidate.text.trim() &&
+                    (candidate.pageNumber || 1) <= (question.pageNumber || 1) &&
+                    candidate.options.some((option) => option.value.trim()),
+                )
+                .map((candidate) => ({
+                  key: candidate.key,
+                  text: candidate.text,
+                  options: candidate.options.map((option) => option.value.trim()).filter(Boolean),
+                }));
               return (
                 <QuestionEditor
                   key={question.id}
@@ -639,6 +718,7 @@ export default function CreateQuestionnairePage() {
                   errors={errors.questions?.[question.id]}
                   canRemove={values.questions.length > 1}
                   pageOptions={pageOptions}
+                  availableSources={availableSources}
                   onChange={updateQuestion}
                   onRemove={() => removeQuestion(question.id)}
                   firstInvalidRef={question.id === firstInvalidQuestionId ? firstInvalidRef : undefined}

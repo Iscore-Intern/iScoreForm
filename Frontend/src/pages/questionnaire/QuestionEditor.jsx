@@ -14,6 +14,7 @@ export default function QuestionEditor({
   onRemove,
   firstInvalidRef,
   pageOptions = null,
+  availableSources = [],
 }) {
   const { t } = useLanguage();
 
@@ -150,6 +151,60 @@ export default function QuestionEditor({
           <Button variant="ghost" onClick={addOption}>
             {t('questionnaire.addOption')}
           </Button>
+        </div>
+      )}
+
+      {availableSources.length > 0 && (
+        <div className="options">
+          <Checkbox
+            label={t('questionnaire.branching.enable')}
+            checked={Boolean(question.showIf)}
+            onChange={(checked) =>
+              onChange({
+                ...question,
+                showIf: checked ? { questionKey: availableSources[0].key, values: [] } : null,
+              })
+            }
+          />
+
+          {question.showIf && (
+            <>
+              <Select
+                label={t('questionnaire.branching.sourceLabel')}
+                options={availableSources.map((source) => ({ value: source.key, label: source.text }))}
+                value={question.showIf.questionKey}
+                onChange={(event) =>
+                  onChange({ ...question, showIf: { questionKey: event.target.value, values: [] } })
+                }
+              />
+
+              <span className="options__label">{t('questionnaire.branching.valuesLabel')}</span>
+              {(availableSources.find((source) => source.key === question.showIf.questionKey)?.options || []).map(
+                (optionText) => {
+                  const checked = question.showIf.values.includes(optionText);
+                  return (
+                    <Checkbox
+                      key={optionText}
+                      label={optionText}
+                      checked={checked}
+                      onChange={(isChecked) =>
+                        onChange({
+                          ...question,
+                          showIf: {
+                            ...question.showIf,
+                            values: isChecked
+                              ? [...question.showIf.values, optionText]
+                              : question.showIf.values.filter((value) => value !== optionText),
+                          },
+                        })
+                      }
+                    />
+                  );
+                },
+              )}
+              <FieldError message={errors.showIf} />
+            </>
+          )}
         </div>
       )}
     </div>

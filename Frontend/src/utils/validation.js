@@ -16,7 +16,7 @@ export function validateQuestionnaire({ title, description, questions }, t) {
     errors.description = t('validation.tooLong', { max: DESCRIPTION_MAX });
   }
 
-  questions.forEach((question) => {
+  questions.forEach((question, index) => {
     const questionErrors = { options: {} };
 
     if (isBlank(question.text)) {
@@ -35,8 +35,35 @@ export function validateQuestionnaire({ title, description, questions }, t) {
       });
     }
 
+    if (question.showIf) {
+      const sourceIndex = questions.findIndex((candidate) => candidate.key === question.showIf.questionKey);
+      const source = sourceIndex !== -1 ? questions[sourceIndex] : null;
 
-    if (questionErrors.text || questionErrors.optionsList || Object.keys(questionErrors.options).length) {
+      if (!source || sourceIndex >= index) {
+        questionErrors.showIf = t('validation.showIfSourceMissing');
+      } else if (source.type !== 'multipleChoice') {
+        questionErrors.showIf = t('validation.showIfSourceNotMultipleChoice');
+      } else if ((source.pageNumber || 1) > (question.pageNumber || 1)) {
+        questionErrors.showIf = t('validation.showIfSourceLaterPage');
+      } else if (!Array.isArray(question.showIf.values) || question.showIf.values.length === 0) {
+        questionErrors.showIf = t('validation.showIfValuesRequired');
+      } else {
+        const sourceOptionValues = source.options
+          .map((option) => option.value.trim())
+          .filter(Boolean);
+        const hasInvalidValue = question.showIf.values.some((value) => !sourceOptionValues.includes(value));
+        if (hasInvalidValue) {
+          questionErrors.showIf = t('validation.showIfValueInvalid');
+        }
+      }
+    }
+
+    if (
+      questionErrors.text ||
+      questionErrors.optionsList ||
+      questionErrors.showIf ||
+      Object.keys(questionErrors.options).length
+    ) {
       errors.questions[question.id] = questionErrors;
     }
   });
