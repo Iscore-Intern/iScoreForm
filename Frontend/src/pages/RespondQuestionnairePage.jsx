@@ -8,6 +8,7 @@ import { useLanguage } from '../i18n/LanguageContext';
 import { useQuestionnaireStore } from '../store/questionnaire.store';
 import { MAX_UPLOAD_BYTES, isAcceptedUpload } from '../utils/uploads';
 import InvalidLinkPage from './InvalidLinkPage';
+import { questionKeyOf } from '../shared/branching';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -192,11 +193,15 @@ export default function RespondQuestionnairePage({ id }) {
       const isFile = question.type === 'file';
       const val = typeof answer === 'string' ? answer.trim() : answer;
       
+      // questionKey lets the server match this answer to its question by
+      // identity rather than by wording, which two questions can share.
+      const questionKey = questionKeyOf(question);
+
       if (isFile && answer) {
         formData.append(`file_${question._id}`, answer);
-        return { question: question.text, type: question.type, answer: null }; // File is handled via multer
+        return { question: question.text, questionKey, type: question.type, answer: null }; // File is handled via multer
       } else {
-        return { question: question.text, type: question.type, answer: val };
+        return { question: question.text, questionKey, type: question.type, answer: val };
       }
     });
 

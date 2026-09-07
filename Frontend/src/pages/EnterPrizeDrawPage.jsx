@@ -9,6 +9,7 @@ import { useLanguage } from '../i18n/LanguageContext';
 import { usePrizeDrawStore } from '../store/prizeDraw.store';
 import { MAX_UPLOAD_BYTES, isAcceptedUpload } from '../utils/uploads';
 import InvalidLinkPage from './InvalidLinkPage';
+import { questionKeyOf } from '../shared/branching';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -140,12 +141,15 @@ export default function EnterPrizeDrawPage({ id }) {
     if (questions.length) {
       const responses = questions.map((question) => {
         const answer = answers[question._id];
+        // Matched by identity server-side rather than by wording.
+        const questionKey = questionKeyOf(question);
         if (question.type === 'file') {
           if (answer) payload.append(`file_${question._id}`, answer);
-          return { question: question.text, type: question.type, answer: null };
+          return { question: question.text, questionKey, type: question.type, answer: null };
         }
         return {
           question: question.text,
+          questionKey,
           type: question.type,
           answer: typeof answer === 'string' ? answer.trim() : answer,
         };

@@ -10,16 +10,24 @@ import { buildFormUrl } from '../utils/formLink';
 import { DESCRIPTION_MAX, TITLE_MAX, hasErrors, validateQuestionnaire } from '../utils/validation';
 import QuestionEditor from './questionnaire/QuestionEditor';
 import { useQuestionnaireStore } from '../store/questionnaire.store';
+import { questionKeyOf } from '../shared/branching';
 
-const newQuestion = (type = 'short', pageNumber = 1) => ({
-  id: crypto.randomUUID(),
-  text: '',
-  type,
-  pageNumber,
-  // Required by default; the editor offers an "Optional" tick to opt out.
-  isRequired: true,
-  options: [],
-});
+// `key` is the question's identity everywhere: it goes to the server, comes
+// back unchanged, and is what stored answers are matched on. The editor reuses
+// it as its own `id` so there is only ever one identity to keep track of.
+const newQuestion = (type = 'short', pageNumber = 1) => {
+  const key = crypto.randomUUID();
+  return {
+    id: key,
+    key,
+    text: '',
+    type,
+    pageNumber,
+    // Required by default; the editor offers an "Optional" tick to opt out.
+    isRequired: true,
+    options: [],
+  };
+};
 
 const emptyForm = () => ({
   title: '',
@@ -48,14 +56,20 @@ const formFromApi = (data) => {
     imageBanner: data.imageBanner || '',
     backgroundImage: data.backgroundImage || '',
     pages,
-    questions: (data.questions || []).map((question) => ({
-      id: question._id || crypto.randomUUID(),
-      text: question.text || '',
-      type: question.type || 'short',
-      pageNumber: question.pageNumber || 1,
-      isRequired: Boolean(question.isRequired),
-      options: (question.options || []).map((value) => ({ id: crypto.randomUUID(), value })),
-    })),
+    questions: (data.questions || []).map((question) => {
+      // Anything not listed here is dropped, and the save payload below would
+      // then persist the loss — so the key has to be carried through by hand.
+      const key = questionKeyOf(question);
+      return {
+        id: key,
+        key,
+        text: question.text || '',
+        type: question.type || 'short',
+        pageNumber: question.pageNumber || 1,
+        isRequired: Boolean(question.isRequired),
+        options: (question.options || []).map((value) => ({ id: crypto.randomUUID(), value })),
+      };
+    }),
   };
 };
 
@@ -267,7 +281,8 @@ export default function CreateQuestionnairePage() {
       // Literal, not read from state — this is what self-heals legacy 'survey' docs.
       formType: 'standard',
       pages: values.pages,
-      questions: values.questions.map(({ text, type, options, isRequired, pageNumber }) => ({
+      questions: values.questions.map(({ key, text, type, options, isRequired, pageNumber }) => ({
+        key,
         text: text.trim(),
         type,
         isRequired,
