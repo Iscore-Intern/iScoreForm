@@ -3,8 +3,53 @@
  * @module modules/questionnaire/questionnaire.service
  */
 
+import { randomUUID } from 'crypto';
 import ApiError from '../../utils/ApiError.js';
 import * as questionnaireRepo from './questionnaire.repository.js';
+
+/**
+ * Gives every question a stable key, so answers stay attached to their question
+ * when the form is edited later. The editor sends one for each question it
+ * knows about; this covers seed scripts and anything else posting directly.
+ * @param {Array} questions
+ * @returns {Array}
+ */
+function ensureQuestionKeys(questions) {
+  return (questions || []).map((question) => (question.key ? question : { ...question, key: randomUUID() }));
+}
+
+/**
+ * Carries keys across an update.
+ *
+ * The editor strips ids from its payload, so an incoming question is matched to
+ * the stored one by text to inherit its key. Without this a browser still
+ * running the old bundle would silently re-key every question it saves and
+ * orphan all of that form's answers.
+ * @param {Array} incoming
+ * @param {Array} existing
+ * @returns {Array}
+ */
+function reconcileQuestionKeys(incoming, existing) {
+  const keysByText = new Map();
+  for (const question of existing || []) {
+    const key = question.key || String(question._id);
+    if (key && !keysByText.has(question.text)) keysByText.set(question.text, key);
+  }
+
+  const claimed = new Set();
+  return (incoming || []).map((question) => {
+    if (question.key) {
+      claimed.add(question.key);
+      return question;
+    }
+    const inherited = keysByText.get(question.text);
+    if (inherited && !claimed.has(inherited)) {
+      claimed.add(inherited);
+      return { ...question, key: inherited };
+    }
+    return { ...question, key: randomUUID() };
+  });
+}
 
 /**
  * Business rules that apply to a questionnaire's questions however it is saved.
@@ -32,7 +77,7 @@ function assertQuestionsAreValid(questions) {
  */
 export async function createQuestionnaire(data) {
   assertQuestionsAreValid(data.questions);
-  return questionnaireRepo.create(data);
+  return questionnaireRepo.create({ ...data, questions: ensureQuestionKeys(data.questions) });
 }
 
 /**
@@ -87,7 +132,14 @@ export async function updateQuestionnaire(id, data) {
   const nextQuestions = data.questions || existing.questions || [];
   assertQuestionsAreValid(nextQuestions);
 
-  return questionnaireRepo.updateById(id, data);
+  // Only a submitted array is re-keyed. An update that leaves the questions
+  // alone (closing the form, say) must not rewrite them.
+  if (!data.questions) return questionnaireRepo.updateById(id, data);
+
+  return questionnaireRepo.updateById(id, {
+    ...data,
+    questions: reconcileQuestionKeys(data.questions, existing.questions),
+  });
 }
 
 /**

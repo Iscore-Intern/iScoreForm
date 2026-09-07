@@ -37,6 +37,17 @@ const questionSchema = new mongoose.Schema(
         trim: true,
       },
     ],
+    // A question's identity, stable across edits. Deliberately has NO default:
+    // an update $sets the whole questions array, and defaults run while casting
+    // each subdocument — which is exactly why _id is re-minted on every save.
+    // A generated default here would churn the same way and be far harder to
+    // notice. Keys are minted by the service on create and by the editor for
+    // new questions; older questions are backfilled from their _id on read.
+    key: {
+      type: String,
+      trim: true,
+      maxlength: [64, 'Question key cannot exceed 64 characters'],
+    },
   },
 );
 

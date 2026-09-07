@@ -23,6 +23,10 @@ const questionSchema = Joi.object({
   }),
   isRequired: Joi.boolean().default(true),
   pageNumber: Joi.number().integer().min(1).default(1),
+  // Matched loosely on purpose: new keys are uuids, but a question that predates
+  // this field is keyed by its 24-hex _id, and .guid() would reject those on the
+  // first save of an older form.
+  key: Joi.string().trim().max(64).pattern(/^[A-Za-z0-9_-]+$/).optional(),
   options: Joi.when('type', {
     is: Joi.valid('multipleChoice', 'checkbox'),
     then: Joi.array().items(Joi.string().trim().max(200)).min(1).required().messages({

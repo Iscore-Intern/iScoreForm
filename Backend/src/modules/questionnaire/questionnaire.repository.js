@@ -20,7 +20,38 @@ export async function create(data) {
  * @returns {Promise<import('mongoose').Document|null>}
  */
 export async function findById(id) {
-  return Questionnaire.findById(id);
+  const questionnaire = await Questionnaire.findById(id);
+  if (questionnaire) await backfillQuestionKeys(questionnaire);
+  return questionnaire;
+}
+
+/**
+ * Gives questions written before `key` existed one derived from their `_id`.
+ *
+ * Responses store `questionId`, so a key derived this way string-equals what
+ * those responses already carry — they stay attached with no data migration.
+ * It has to happen before the next edit, because that is when Mongoose re-mints
+ * every question `_id` and the derivation stops being possible.
+ *
+ * Writes one field per question by index. Never $set the whole array here: that
+ * re-mints the very `_id`s being read, in the same operation. Best effort — a
+ * failure here must not take a form down with it.
+ *
+ * @param {import('mongoose').Document} questionnaire - Patched in place.
+ * @returns {Promise<void>}
+ */
+async function backfillQuestionKeys(questionnaire) {
+  const $set = {};
+  questionnaire.questions.forEach((question, index) => {
+    if (!question.key) {
+      const key = String(question._id);
+      $set[`questions.${index}.key`] = key;
+      question.key = key;
+    }
+  });
+
+  if (Object.keys($set).length === 0) return;
+  await Questionnaire.updateOne({ _id: questionnaire._id }, { $set }).catch(() => {});
 }
 
 /**
