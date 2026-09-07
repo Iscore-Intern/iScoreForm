@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Button from '../components/form/Button';
 import Checkbox from '../components/form/Checkbox';
 import FormSection from '../components/form/FormSection';
@@ -9,7 +9,7 @@ import { useLanguage } from '../i18n/LanguageContext';
 import { usePrizeDrawStore } from '../store/prizeDraw.store';
 import { MAX_UPLOAD_BYTES, isAcceptedUpload } from '../utils/uploads';
 import InvalidLinkPage from './InvalidLinkPage';
-import { questionKeyOf } from '../shared/branching';
+import { computeVisibility, questionKeyOf } from '../shared/branching';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -77,12 +77,23 @@ export default function EnterPrizeDrawPage({ id }) {
   };
 
   // Populated only when the creator gated this draw behind a questionnaire.
-  const questions = form?.questionnaire?.questions || [];
+  const questions = useMemo(() => form?.questionnaire?.questions || [], [form]);
+
+  // Same evaluator the questionnaire responder uses — this screen is a
+  // second responder runtime sharing the same server submit path, so it
+  // must hide questions exactly the same way or a gated draw would show
+  // questions the respondent should never see.
+  const visibility = useMemo(
+    () => computeVisibility(questions, new Map(Object.entries(answers))),
+    [questions, answers],
+  );
+  const isShown = (question) => visibility.get(questionKeyOf(question)) !== false;
+  const visibleQuestions = questions.filter(isShown);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (!form) return;
-    
+
     const nextErrors = {};
 
     if (!values.name.trim()) nextErrors.name = t('validation.nameRequired');
@@ -92,9 +103,11 @@ export default function EnterPrizeDrawPage({ id }) {
     else if (!EMAIL_PATTERN.test(values.email.trim())) nextErrors.email = t('validation.emailInvalid');
     if (!values.consent) nextErrors.consent = t('validation.consentRequired');
 
-    // Gated draws carry the questionnaire on this same screen.
-    questions.forEach((question) => {
-      const answer = answers[question._id];
+    // Gated draws carry the questionnaire on this same screen. A hidden
+    // question — even a required one — must never block entry.
+    visibleQuestions.forEach((question) => {
+      const key = questionKeyOf(question);
+      const answer = answers[key];
       const isFile = question.type === 'file';
       const isCheckbox = question.type === 'checkbox';
       const blank = isFile
@@ -106,22 +119,22 @@ export default function EnterPrizeDrawPage({ id }) {
             : answer === undefined || answer === null;
 
       if (question.isRequired && blank) {
-        if (question.type === 'multipleChoice' || question.type === 'checkbox') nextErrors[question._id] = t('validation.chooseOption');
-        else if (question.type === 'rating') nextErrors[question._id] = t('validation.chooseRating');
-        else nextErrors[question._id] = t('validation.answerRequired');
+        if (question.type === 'multipleChoice' || question.type === 'checkbox') nextErrors[key] = t('validation.chooseOption');
+        else if (question.type === 'rating') nextErrors[key] = t('validation.chooseRating');
+        else nextErrors[key] = t('validation.answerRequired');
       }
 
 
       if (!blank && question.type === 'email' && !EMAIL_PATTERN.test(String(answer).trim())) {
-        nextErrors[question._id] = t('validation.emailInvalid');
+        nextErrors[key] = t('validation.emailInvalid');
       }
 
       if (!blank && isFile && !isAcceptedUpload(answer)) {
-        nextErrors[question._id] = t('validation.fileType');
+        nextErrors[key] = t('validation.fileType');
       }
 
       if (!blank && isFile && answer.size > MAX_UPLOAD_BYTES) {
-        nextErrors[question._id] = t('validation.fileTooLarge', { max: 10 });
+        nextErrors[key] = t('validation.fileTooLarge', { max: 10 });
       }
     });
 
@@ -138,11 +151,13 @@ export default function EnterPrizeDrawPage({ id }) {
     if (values.phone.trim()) payload.append('phone', values.phone.trim());
     payload.append('consent', values.consent);
 
-    if (questions.length) {
-      const responses = questions.map((question) => {
-        const answer = answers[question._id];
+    if (visibleQuestions.length) {
+      // Hidden questions are never sent — the server re-derives visibility
+      // independently anyway, so this is a courtesy, not the enforcement point.
+      const responses = visibleQuestions.map((question) => {
         // Matched by identity server-side rather than by wording.
         const questionKey = questionKeyOf(question);
+        const answer = answers[questionKey];
         if (question.type === 'file') {
           if (answer) payload.append(`file_${question._id}`, answer);
           return { question: question.text, questionKey, type: question.type, answer: null };
@@ -223,9 +238,10 @@ export default function EnterPrizeDrawPage({ id }) {
   }
 
   const firstErrorField = ['name', 'employeeId', 'email', 'consent'].find((field) => errors[field]);
-  const firstInvalidQuestionId = firstErrorField
+  const firstInvalidQuestion = firstErrorField
     ? undefined
-    : questions.find((question) => errors[question._id])?._id;
+    : visibleQuestions.find((question) => errors[questionKeyOf(question)]);
+  const firstInvalidQuestionKey = firstInvalidQuestion ? questionKeyOf(firstInvalidQuestion) : undefined;
 
   return (
     <PageShell title={form.title} subtitle={form.description || undefined}>
@@ -292,26 +308,29 @@ export default function EnterPrizeDrawPage({ id }) {
           />
         </FormSection>
 
-        {questions.length > 0 && (
+        {visibleQuestions.length > 0 && (
           <FormSection
             title={form.questionnaire.title}
             description={form.questionnaire.description || t('respond.questionnaireGateHint')}
             icon="list"
           >
-            {questions.map((question, index) => (
-              <div key={question._id} className="gated-question">
-                <p className="respond__counter">
-                  {t('respond.questionOf', { number: index + 1, total: questions.length })}
-                </p>
-                <QuestionField
-                  question={question}
-                  error={errors[question._id]}
-                  value={answers[question._id]}
-                  onChange={(value) => setAnswer(question._id, value)}
-                  inputRef={question._id === firstInvalidQuestionId ? firstInvalidRef : undefined}
-                />
-              </div>
-            ))}
+            {visibleQuestions.map((question, index) => {
+              const key = questionKeyOf(question);
+              return (
+                <div key={question._id} className="gated-question">
+                  <p className="respond__counter">
+                    {t('respond.questionOf', { number: index + 1, total: visibleQuestions.length })}
+                  </p>
+                  <QuestionField
+                    question={question}
+                    error={errors[key]}
+                    value={answers[key]}
+                    onChange={(value) => setAnswer(key, value)}
+                    inputRef={key === firstInvalidQuestionKey ? firstInvalidRef : undefined}
+                  />
+                </div>
+              );
+            })}
           </FormSection>
         )}
 

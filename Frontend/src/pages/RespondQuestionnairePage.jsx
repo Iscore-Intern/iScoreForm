@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Button from '../components/form/Button';
 import FormSection from '../components/form/FormSection';
 import TextField from '../components/form/TextField';
@@ -8,7 +8,7 @@ import { useLanguage } from '../i18n/LanguageContext';
 import { useQuestionnaireStore } from '../store/questionnaire.store';
 import { MAX_UPLOAD_BYTES, isAcceptedUpload } from '../utils/uploads';
 import InvalidLinkPage from './InvalidLinkPage';
-import { questionKeyOf } from '../shared/branching';
+import { computeVisibility, questionKeyOf } from '../shared/branching';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -44,6 +44,9 @@ export default function RespondQuestionnairePage({ id }) {
     }
   });
 
+  // Iterates page *numbers*, so handleSubmit must keep using this raw value —
+  // never the shrunk visible-page count — or it silently skips validating
+  // high-numbered hidden pages.
   const totalPages = form
     ? Math.max(
         1,
@@ -51,6 +54,29 @@ export default function RespondQuestionnairePage({ id }) {
         ...(form.questions?.map((q) => q.pageNumber || 1) || [1]),
       )
     : 1;
+
+  // answers/errors are keyed by the question's stable key (not _id) so they
+  // can feed the evaluator directly.
+  const visibility = useMemo(
+    () => computeVisibility(form?.questions || [], new Map(Object.entries(answers))),
+    [form, answers],
+  );
+  const isShown = (question) => visibility.get(questionKeyOf(question)) !== false;
+
+  // Page numbers holding at least one visible question. Page 1 always
+  // counts — it carries the identity fields — even if every question on it
+  // is currently hidden.
+  const visiblePages = useMemo(() => {
+    const pages = new Set([1]);
+    (form?.questions || []).forEach((question) => {
+      if (visibility.get(questionKeyOf(question)) !== false) {
+        pages.add(question.pageNumber || 1);
+      }
+    });
+    return Array.from(pages).sort((a, b) => a - b);
+  }, [form, visibility]);
+
+  const isLastVisiblePage = visiblePages[visiblePages.length - 1] === currentPage;
 
   const setAnswer = (qId, value) => setAnswers((current) => ({ ...current, [qId]: value }));
 
@@ -98,10 +124,12 @@ export default function RespondQuestionnairePage({ id }) {
       }
     }
 
-    const pageQuestions = form.questions.filter((q) => (q.pageNumber || 1) === pageNumber);
+    // A hidden question — even a required one — must never block Next/Submit.
+    const pageQuestions = form.questions.filter((q) => (q.pageNumber || 1) === pageNumber && isShown(q));
 
     pageQuestions.forEach((question) => {
-      const answer = answers[question._id];
+      const key = questionKeyOf(question);
+      const answer = answers[key];
       const isFile = question.type === 'file';
       const isCheckbox = question.type === 'checkbox';
       const blank = isFile
@@ -111,23 +139,23 @@ export default function RespondQuestionnairePage({ id }) {
           : typeof answer === 'string'
             ? !answer.trim()
             : answer === undefined || answer === null;
-      
+
       if (question.isRequired && blank) {
-        if (question.type === 'multipleChoice' || question.type === 'checkbox') pageErrors[question._id] = t('validation.chooseOption');
-        else if (question.type === 'rating') pageErrors[question._id] = t('validation.chooseRating');
-        else pageErrors[question._id] = t('validation.answerRequired');
+        if (question.type === 'multipleChoice' || question.type === 'checkbox') pageErrors[key] = t('validation.chooseOption');
+        else if (question.type === 'rating') pageErrors[key] = t('validation.chooseRating');
+        else pageErrors[key] = t('validation.answerRequired');
       }
 
       if (!blank && question.type === 'email' && !EMAIL_PATTERN.test(String(answer).trim())) {
-        pageErrors[question._id] = t('validation.emailInvalid') || 'Invalid email address';
+        pageErrors[key] = t('validation.emailInvalid') || 'Invalid email address';
       }
-      
+
       if (!blank && question.type === 'file' && !isAcceptedUpload(answer)) {
-        pageErrors[question._id] = t('validation.fileType');
+        pageErrors[key] = t('validation.fileType');
       }
 
       if (!blank && question.type === 'file' && answer.size > MAX_UPLOAD_BYTES) {
-        pageErrors[question._id] = t('validation.fileTooLarge', { max: 10 });
+        pageErrors[key] = t('validation.fileTooLarge', { max: 10 });
       }
     });
 
@@ -144,15 +172,18 @@ export default function RespondQuestionnairePage({ id }) {
       return;
     }
 
-    if (currentPage < totalPages) {
-      setCurrentPage((prev) => prev + 1);
+    // Step through visible pages only — a fully-hidden page is skipped.
+    const idx = visiblePages.indexOf(currentPage);
+    if (idx !== -1 && idx < visiblePages.length - 1) {
+      setCurrentPage(visiblePages[idx + 1]);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
   const handlePrevPage = () => {
-    if (currentPage > 1) {
-      setCurrentPage((prev) => prev - 1);
+    const idx = visiblePages.indexOf(currentPage);
+    if (idx > 0) {
+      setCurrentPage(visiblePages[idx - 1]);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
@@ -188,14 +219,15 @@ export default function RespondQuestionnairePage({ id }) {
     formData.append('firstName', firstName.trim());
     formData.append('lastName', lastName.trim());
     
-    const responsesPayload = form.questions.map((question) => {
-      const answer = answers[question._id];
-      const isFile = question.type === 'file';
-      const val = typeof answer === 'string' ? answer.trim() : answer;
-      
+    // Hidden questions are never sent — the server re-derives visibility
+    // independently anyway, so this is a courtesy, not the enforcement point.
+    const responsesPayload = form.questions.filter(isShown).map((question) => {
       // questionKey lets the server match this answer to its question by
       // identity rather than by wording, which two questions can share.
       const questionKey = questionKeyOf(question);
+      const answer = answers[questionKey];
+      const isFile = question.type === 'file';
+      const val = typeof answer === 'string' ? answer.trim() : answer;
 
       if (isFile && answer) {
         formData.append(`file_${question._id}`, answer);
@@ -258,9 +290,11 @@ export default function RespondQuestionnairePage({ id }) {
   // Determine which field should get focus on error
   const firstErrorKey = Object.keys(errors)[0];
 
-  const currentPageQuestions = form.questions.filter(
+  const visibleQuestions = form.questions.filter(isShown);
+  const currentPageQuestions = visibleQuestions.filter(
     (q) => (q.pageNumber || 1) === currentPage,
   );
+  const visiblePageNumber = visiblePages.indexOf(currentPage) + 1;
 
   const currentPageMeta = form.pages?.find((p) => p.pageNumber === currentPage);
 
@@ -288,12 +322,13 @@ export default function RespondQuestionnairePage({ id }) {
           </div>
         )}
 
-        {/* Multi-page Stepper Header */}
-        {totalPages > 1 && (
+        {/* Multi-page Stepper Header — counts visible pages only, so a fully
+            hidden page never shows up as a step. */}
+        {visiblePages.length > 1 && (
           <div className="form-stepper">
             <div className="form-stepper__header">
               <span className="form-stepper__label">
-                {t('respond.pageOf', { current: currentPage, total: totalPages }) || `Page ${currentPage} of ${totalPages}`}
+                {t('respond.pageOf', { current: visiblePageNumber, total: visiblePages.length }) || `Page ${visiblePageNumber} of ${visiblePages.length}`}
               </span>
               {currentPageMeta?.title && (
                 <span className="form-stepper__page-title">— {currentPageMeta.title}</span>
@@ -302,7 +337,7 @@ export default function RespondQuestionnairePage({ id }) {
             <div className="form-stepper__track">
               <div
                 className="form-stepper__fill"
-                style={{ width: `${(currentPage / totalPages) * 100}%` }}
+                style={{ width: `${(visiblePageNumber / visiblePages.length) * 100}%` }}
               />
             </div>
           </div>
@@ -313,8 +348,8 @@ export default function RespondQuestionnairePage({ id }) {
             {currentPageMeta.description}
           </p>
         )}
-        
-        <form onSubmit={currentPage === totalPages ? handleSubmit : handleNextPage} noValidate encType="multipart/form-data">
+
+        <form onSubmit={isLastVisiblePage ? handleSubmit : handleNextPage} noValidate encType="multipart/form-data">
           {Object.keys(errors).length > 0 && (
             <div className="form-alert" role="alert">{t('validation.fixHighlighted')}</div>
           )}
@@ -353,20 +388,22 @@ export default function RespondQuestionnairePage({ id }) {
             </FormSection>
           )}
 
-          {/* Questions belonging to the current page */}
+          {/* Questions belonging to the current page — counter runs over
+              visible questions only, so it never counts a hidden one. */}
           {currentPageQuestions.map((question) => {
-            const globalIndex = form.questions.findIndex((q) => q._id === question._id);
+            const key = questionKeyOf(question);
+            const visibleIndex = visibleQuestions.findIndex((q) => q._id === question._id);
             return (
               <FormSection key={question._id}>
                 <p className="respond__counter">
-                  {t('respond.questionOf', { number: globalIndex + 1, total: form.questions.length })}
+                  {t('respond.questionOf', { number: visibleIndex + 1, total: visibleQuestions.length })}
                 </p>
                 <QuestionField
                   question={question}
-                  error={errors[question._id]}
-                  value={answers[question._id]}
-                  onChange={(val) => setAnswer(question._id, val)}
-                  inputRef={question._id === firstErrorKey ? firstInvalidRef : undefined}
+                  error={errors[key]}
+                  value={answers[key]}
+                  onChange={(val) => setAnswer(key, val)}
+                  inputRef={key === firstErrorKey ? firstInvalidRef : undefined}
                 />
               </FormSection>
             );
@@ -374,14 +411,14 @@ export default function RespondQuestionnairePage({ id }) {
 
           {/* Navigation Controls */}
           <div className="form-actions" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', marginTop: '2rem' }}>
-            {currentPage > 1 ? (
+            {visiblePages.indexOf(currentPage) > 0 ? (
               <Button type="button" variant="ghost" onClick={handlePrevPage}>
                 ← {t('respond.prevPage') || 'Previous'}
               </Button>
             ) : <div />}
 
             <div style={{ display: 'flex', gap: '0.75rem' }}>
-              {currentPage < totalPages ? (
+              {!isLastVisiblePage ? (
                 <Button type="button" onClick={handleNextPage}>
                   {t('respond.nextPage') || 'Next'} →
                 </Button>

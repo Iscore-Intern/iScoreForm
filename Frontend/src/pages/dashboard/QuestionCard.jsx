@@ -17,6 +17,12 @@ export default function QuestionCard({ question, isPrinting }) {
         {t('dashboard.answered', { count: question.answeredCount })}
         {' · '}
         {t('dashboard.skipped', { count: question.skippedCount })}
+        {question.notShownCount > 0 && (
+          <>
+            {' · '}
+            {t('dashboard.notShown', { count: question.notShownCount })}
+          </>
+        )}
       </p>
 
       {question.answeredCount === 0 ? (
