@@ -3,7 +3,6 @@ import Button from '../components/form/Button';
 import FormSection from '../components/form/FormSection';
 import TextArea from '../components/form/TextArea';
 import TextField from '../components/form/TextField';
-import Select from '../components/form/Select';
 import PageShell from '../components/layout/PageShell';
 import ShareLink from '../components/ShareLink';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -26,7 +25,6 @@ const emptyForm = () => ({
   title: '',
   description: '',
   endDate: '',
-  formType: 'standard',
   imageBanner: '',
   backgroundImage: '',
   pages: [{ pageNumber: 1, title: '', description: '' }],
@@ -47,7 +45,6 @@ const formFromApi = (data) => {
     title: data.title || '',
     description: data.description || '',
     endDate: data.endDate ? new Date(data.endDate).toISOString().slice(0, 10) : '',
-    formType: data.formType || 'standard',
     imageBanner: data.imageBanner || '',
     backgroundImage: data.backgroundImage || '',
     pages,
@@ -83,9 +80,6 @@ export default function CreateQuestionnairePage() {
   // a question is renamed out from under their stored answers.
   const [replyCount, setReplyCount] = useState(0);
   const [loadFailed, setLoadFailed] = useState(false);
-  // Set when switching to Survey rewrote existing question types, so the
-  // change is announced rather than happening silently.
-  const [converted, setConverted] = useState(false);
   const firstInvalidRef = useRef(null);
   const fileInputRef = useRef(null);
   const bgInputRef = useRef(null);
@@ -146,14 +140,12 @@ export default function CreateQuestionnairePage() {
     }));
   };
 
-  const isSurvey = values.formType === 'survey';
-
   const addQuestion = (pageNumber = activePage) => {
     setValues((current) => ({
       ...current,
       questions: [
         ...current.questions,
-        newQuestion(current.formType === 'survey' ? 'scale' : 'short', pageNumber),
+        newQuestion('short', pageNumber),
       ],
     }));
   };
@@ -171,7 +163,7 @@ export default function CreateQuestionnairePage() {
         pages: newPages,
         questions: [
           ...current.questions,
-          newQuestion(current.formType === 'survey' ? 'scale' : 'short', nextPageNum),
+          newQuestion('short', nextPageNum),
         ],
       };
     });
@@ -229,26 +221,6 @@ export default function CreateQuestionnairePage() {
     if (bgInputRef.current) bgInputRef.current.value = '';
   };
 
-
-  // Switching to Survey converts what is already there rather than leaving the
-  // form in a state the server will reject on save. The wording is kept.
-  const handleFormTypeChange = (event) => {
-    const formType = event.target.value;
-    setConverted(false);
-    setValues((current) => {
-      if (formType !== 'survey') return { ...current, formType };
-      const needsConverting = current.questions.some((question) => question.type !== 'scale');
-      if (needsConverting) setConverted(true);
-      return {
-        ...current,
-        formType,
-        questions: current.questions.map((question) =>
-          question.type === 'scale' ? question : { ...question, type: 'scale', options: [] },
-        ),
-      };
-    });
-  };
-
   const removeQuestion = (id) => {
     setValues((current) => ({
       ...current,
@@ -292,7 +264,8 @@ export default function CreateQuestionnairePage() {
       title: values.title.trim(),
       description: values.description.trim(),
       endDate: values.endDate ? new Date(values.endDate).toISOString() : undefined,
-      formType: values.formType,
+      // Literal, not read from state — this is what self-heals legacy 'survey' docs.
+      formType: 'standard',
       pages: values.pages,
       questions: values.questions.map(({ text, type, options, isRequired, pageNumber }) => ({
         text: text.trim(),
@@ -485,17 +458,6 @@ export default function CreateQuestionnairePage() {
             error={errors.endDate}
             onChange={setField('endDate')}
           />
-          <Select
-            label="Form Type"
-            options={[
-              { value: 'standard', label: 'Standard Form' },
-              { value: 'survey', label: 'Survey (Requires Dashboard)' }
-            ]}
-            hint={isSurvey ? t('questionnaire.scaleOnlyHint') : undefined}
-            value={values.formType}
-            onChange={handleFormTypeChange}
-          />
-          
           <div className="form-field">
             <label className="form-field__label">{t('questionnaire.bannerImage') || 'Banner Header Image (Optional)'}</label>
             <p className="form-field__hint">Max 5MB. JPG, PNG, WebP.</p>
@@ -570,17 +532,10 @@ export default function CreateQuestionnairePage() {
           </div>
         </FormSection>
 
-        {converted && (
-          <div className="notice" role="status" style={{ marginBottom: '1.5rem' }}>
-            <h2 className="notice__title">{t('questionnaire.convertedTitle')}</h2>
-            <p className="notice__body">{t('questionnaire.convertedBody')}</p>
-          </div>
-        )}
-
         {/* ── Questions & Multi-Page Section ── */}
         <FormSection
           title={t('questionnaire.questionsSection')}
-          description={isSurvey ? t('questionnaire.scaleOnlyHint') : t('questionnaire.questionsHint')}
+          description={t('questionnaire.questionsHint')}
           icon="list"
         >
           {/* Page Switcher Tabs */}
@@ -671,7 +626,6 @@ export default function CreateQuestionnairePage() {
                   pageOptions={pageOptions}
                   onChange={updateQuestion}
                   onRemove={() => removeQuestion(question.id)}
-                  scaleOnly={isSurvey}
                   firstInvalidRef={question.id === firstInvalidQuestionId ? firstInvalidRef : undefined}
                 />
               );

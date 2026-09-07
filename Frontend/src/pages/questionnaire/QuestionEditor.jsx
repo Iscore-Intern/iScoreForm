@@ -14,7 +14,6 @@ export default function QuestionEditor({
   onRemove,
   firstInvalidRef,
   pageOptions = null,
-  scaleOnly = false,
 }) {
   const { t } = useLanguage();
 
@@ -30,8 +29,6 @@ export default function QuestionEditor({
     { value: 'file', label: 'File Upload (PDF, Word or picture)' },
     { value: 'scale', label: 'Satisfaction Scale (Emojis)' },
   ];
-
-  const typeOptions = scaleOnly ? allTypes.filter((option) => option.value === 'scale') : allTypes;
 
   const updateOption = (optionId, value) => {
     onChange({
@@ -111,10 +108,8 @@ export default function QuestionEditor({
         <div style={{ flex: 1, minWidth: '220px' }}>
           <Select
             label={t('questionnaire.questionType')}
-            options={typeOptions}
+            options={allTypes}
             value={question.type}
-            disabled={scaleOnly}
-            hint={scaleOnly ? t('questionnaire.scaleOnlyHint') : undefined}
             onChange={(event) => handleTypeChange(event.target.value)}
           />
         </div>
