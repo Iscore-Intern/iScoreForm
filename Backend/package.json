@@ -8,7 +8,8 @@
     "dev": "nodemon src/server.js",
     "seed:demo": "node scripts/seed-demo-draw.js",
     "dedupe:responses": "node scripts/dedupe-responses.js",
-    "normalize:form-types": "node scripts/normalize-form-types.js"
+    "normalize:form-types": "node scripts/normalize-form-types.js",
+    "seed:questionnaire": "node scripts/seed-demo-questionnaire.js"
   },
   "repository": {
     "type": "git",
