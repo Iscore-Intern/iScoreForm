@@ -14,7 +14,7 @@ function colorFor(type, bucket, index) {
 function labelFor(type, bucket, t) {
   if (type !== 'scale') return bucket.label;
   const meta = SCALE_META.find((entry) => entry.value === bucket.value);
-  return meta ? t(`dashboard.scale.${meta.key}`) : bucket.label;
+  return meta ? `${meta.emoji} ${t(`dashboard.scale.${meta.key}`)}` : bucket.label;
 }
 
 /** Bar chart for the four bucketed question types: multipleChoice, checkbox, rating, scale. */
