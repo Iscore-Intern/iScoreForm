@@ -7,7 +7,8 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "nodemon src/server.js",
     "seed:demo": "node scripts/seed-demo-draw.js",
-    "dedupe:responses": "node scripts/dedupe-responses.js"
+    "dedupe:responses": "node scripts/dedupe-responses.js",
+    "normalize:form-types": "node scripts/normalize-form-types.js"
   },
   "repository": {
     "type": "git",

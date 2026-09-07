@@ -10,7 +10,7 @@ import * as controller from './forms.controller.js';
 const router = Router();
 
 router.get('/', asyncHandler(controller.list));
-// Ahead of the survey module's '/:formId/survey-dashboard', which is mounted
+// Ahead of the dashboard module's '/:formId/dashboard', which is mounted
 // on this same path and would otherwise swallow 'deleted' as an id.
 router.get('/deleted', asyncHandler(controller.listDeleted));
 

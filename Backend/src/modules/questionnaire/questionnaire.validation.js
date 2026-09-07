@@ -31,11 +31,6 @@ const questionSchema = Joi.object({
     }),
     otherwise: Joi.array().items(Joi.string()).default([]),
   }),
-  choices: Joi.when('type', {
-    is: 'scale',
-    then: Joi.array().items(Joi.string()).default(['very_happy', 'happy', 'neutral', 'not_happy', 'very_unhappy']),
-    otherwise: Joi.forbidden(),
-  }),
 });
 
 /** Schema for creating a questionnaire. */
@@ -57,7 +52,7 @@ export const createQuestionnaireSchema = Joi.object({
   }),
   endDate: Joi.date().iso().allow(null).optional(),
   status: Joi.string().valid('draft', 'published', 'closed').default('published'),
-  formType: Joi.string().valid('standard', 'survey').default('standard'),
+  formType: Joi.string().valid('standard').default('standard'),
 });
 
 /** Schema for updating a questionnaire. */
@@ -76,7 +71,7 @@ export const updateQuestionnaireSchema = Joi.object({
   }),
   endDate: Joi.date().iso().allow(null).optional(),
   status: Joi.string().valid('draft', 'published', 'closed'),
-  formType: Joi.string().valid('standard', 'survey'),
+  formType: Joi.string().valid('standard'),
 })
   .min(1)
   .messages({ 'object.min': 'Please change at least one detail before saving' });

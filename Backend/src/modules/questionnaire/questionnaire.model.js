@@ -111,7 +111,7 @@ const questionnaireSchema = new mongoose.Schema(
     },
     formType: {
       type: String,
-      enum: ['standard', 'survey'],
+      enum: ['standard'],
       default: 'standard',
     },
     // Set when the creator deletes the form. It stays recoverable, and its
