@@ -232,9 +232,11 @@ export default function DrawPanel({ drawId, draw, entryCount, wheelRevision }) {
           >
             {isSpinning
               ? t('draw.spinning')
-              : shownWinners.length === 0
-                ? t('draw.spin')
-                : t('draw.spinNext', { number: shownWinners.length + 1, total: winnerCount })}
+              : isComplete
+                ? t('draw.allWinnersSelected')
+                : shownWinners.length === 0
+                  ? t('draw.spin')
+                  : t('draw.spinNext', { number: shownWinners.length + 1, total: winnerCount })}
           </Button>
 
           <div className="draw-panel__winners">
@@ -366,9 +368,11 @@ export default function DrawPanel({ drawId, draw, entryCount, wheelRevision }) {
               >
                 {isSpinning
                   ? '🎲 ' + t('draw.spinning')
-                  : shownWinners.length === 0
-                    ? '🎯 ' + t('draw.spin')
-                    : '🎯 ' + t('draw.spinNext', { number: shownWinners.length + 1, total: winnerCount })}
+                  : isComplete
+                    ? '🏆 ' + t('draw.allWinnersSelected')
+                    : shownWinners.length === 0
+                      ? '🎯 ' + t('draw.spin')
+                      : '🎯 ' + t('draw.spinNext', { number: shownWinners.length + 1, total: winnerCount })}
               </Button>
               <p className="fullscreen-stage__hint">
                 {canSpin ? t('draw.pressSpaceToSpin') : isComplete ? t('draw.lockedHint') : ''}
