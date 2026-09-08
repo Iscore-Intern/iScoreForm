@@ -84,6 +84,19 @@ function assertQuestionsAreValid(questions, { strict = true } = {}) {
       }
     }
 
+    // Both multipleChoice and checkbox answers are matched by their option
+    // TEXT, not by position — two options with the same wording are the same
+    // answer, so a respondent could tick one and see the other one checked.
+    if (question.type === 'multipleChoice' || question.type === 'checkbox') {
+      const trimmed = (question.options || []).map((o) => (o || '').trim()).filter(Boolean);
+      const duplicate = trimmed.find((value, i) => trimmed.indexOf(value) !== i);
+      if (duplicate) {
+        throw ApiError.badRequest(
+          `"${question.text}" has the choice "${duplicate}" more than once. Please make each choice different.`,
+        );
+      }
+    }
+
     if (strict) {
       if (question.key) {
         if (seenKeys.has(question.key)) {

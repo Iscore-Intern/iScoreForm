@@ -28,9 +28,22 @@ export function validateQuestionnaire({ title, description, questions }, t) {
       if (filled.length < 1) {
         questionErrors.optionsList = t('validation.minOptions') || 'Add at least one choice.';
       }
+
+      // Answers are matched by option TEXT, not position — two options with
+      // the same wording are the same answer, so selecting one can show the
+      // other as checked instead.
+      const valueCounts = new Map();
+      question.options.forEach((option) => {
+        if (isBlank(option.value)) return;
+        const key = option.value.trim();
+        valueCounts.set(key, (valueCounts.get(key) || 0) + 1);
+      });
+
       question.options.forEach((option) => {
         if (isBlank(option.value)) {
           questionErrors.options[option.id] = t('validation.optionRequired');
+        } else if (valueCounts.get(option.value.trim()) > 1) {
+          questionErrors.options[option.id] = t('validation.duplicateOption');
         }
       });
     }
