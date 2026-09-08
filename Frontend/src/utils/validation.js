@@ -16,26 +16,67 @@ export function validateQuestionnaire({ title, description, questions }, t) {
     errors.description = t('validation.tooLong', { max: DESCRIPTION_MAX });
   }
 
-  questions.forEach((question) => {
+  questions.forEach((question, index) => {
     const questionErrors = { options: {} };
 
     if (isBlank(question.text)) {
       questionErrors.text = t('validation.questionTextRequired');
     }
 
-    if (question.type === 'multipleChoice') {
+    if (question.type === 'multipleChoice' || question.type === 'checkbox') {
       const filled = question.options.filter((option) => !isBlank(option.value));
-      if (filled.length < 2) {
-        questionErrors.optionsList = t('validation.minOptions');
+      if (filled.length < 1) {
+        questionErrors.optionsList = t('validation.minOptions') || 'Add at least one choice.';
       }
+
+      // Answers are matched by option TEXT, not position — two options with
+      // the same wording are the same answer, so selecting one can show the
+      // other as checked instead.
+      const valueCounts = new Map();
+      question.options.forEach((option) => {
+        if (isBlank(option.value)) return;
+        const key = option.value.trim();
+        valueCounts.set(key, (valueCounts.get(key) || 0) + 1);
+      });
+
       question.options.forEach((option) => {
         if (isBlank(option.value)) {
           questionErrors.options[option.id] = t('validation.optionRequired');
+        } else if (valueCounts.get(option.value.trim()) > 1) {
+          questionErrors.options[option.id] = t('validation.duplicateOption');
         }
       });
     }
 
-    if (questionErrors.text || questionErrors.optionsList || Object.keys(questionErrors.options).length) {
+    if (question.showIf) {
+      const sourceIndex = questions.findIndex((candidate) => candidate.key === question.showIf.questionKey);
+      const source = sourceIndex !== -1 ? questions[sourceIndex] : null;
+
+      if (!source || sourceIndex >= index) {
+        questionErrors.showIf = t('validation.showIfSourceMissing');
+      } else if (source.type !== 'multipleChoice') {
+        questionErrors.showIf = t('validation.showIfSourceNotMultipleChoice');
+      } else if ((source.pageNumber || 1) > (question.pageNumber || 1)) {
+        questionErrors.showIf = t('validation.showIfSourceLaterPage');
+      } else if (!Array.isArray(question.showIf.values) || question.showIf.values.length === 0) {
+        questionErrors.showIf = t('validation.showIfValuesRequired');
+      } else {
+        const sourceOptionValues = source.options
+          .map((option) => option.value.trim())
+          .filter(Boolean);
+        const hasInvalidValue = question.showIf.values.some((value) => !sourceOptionValues.includes(value));
+        if (hasInvalidValue) {
+          questionErrors.showIf = t('validation.showIfValueInvalid');
+        }
+      }
+    }
+
+    if (
+      questionErrors.text ||
+      questionErrors.optionsList ||
+      questionErrors.showIf ||
+      Object.keys(questionErrors.options).length
+    ) {
       errors.questions[question.id] = questionErrors;
     }
   });

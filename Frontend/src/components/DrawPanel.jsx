@@ -3,15 +3,13 @@ import Button from './form/Button';
 import SpinWheel from './SpinWheel';
 import { useLanguage } from '../i18n/LanguageContext';
 import { usePrizeDrawStore } from '../store/prizeDraw.store';
+import { playWinnerCelebration } from '../utils/wheelAudio';
 
 /**
  * The gameshow half of the dashboard: spin the wheel, reveal the winner,
  * and keep the running list of who has been drawn.
- *
- * Every result comes from the server before the wheel moves — this component
- * never decides anything, it only reveals.
  */
-export default function DrawPanel({ drawId, draw, entryCount }) {
+export default function DrawPanel({ drawId, draw, entryCount, wheelRevision }) {
   const { t } = useLanguage();
   const { drawWinner, resetWinners, fetchWheel, isDrawing } = usePrizeDrawStore();
 
@@ -23,59 +21,86 @@ export default function DrawPanel({ drawId, draw, entryCount }) {
   const [pendingWinner, setPendingWinner] = useState(null);
   const [spinError, setSpinError] = useState(null);
   const [confirmingReset, setConfirmingReset] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showFullscreenWinners, setShowFullscreenWinners] = useState(false);
+
+  const [isMuted, setIsMuted] = useState(() => {
+    try {
+      return localStorage.getItem('iscore_wheel_muted') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleMute = () => {
+    setIsMuted((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('iscore_wheel_muted', String(next));
+      } catch {
+        // storage fallback
+      }
+      return next;
+    });
+  };
+
+  const [isSpinning, setIsSpinning] = useState(false);
+
 
   const winners = draw?.winners || [];
   const winnerCount = draw?.winnerCount || 1;
   const isComplete = winners.length >= winnerCount;
-  const isSpinning = spinToken > 0 && pendingWinner !== null;
+  const canSpin = !isDrawing && !isSpinning && !isComplete && entryCount > 0;
 
-  // The server records the winner before the wheel starts moving, so while it
-  // is still spinning the newest name is held back — otherwise the result
-  // would be readable in the list below before the reveal.
   const shownWinners = isSpinning ? winners.slice(0, -1) : winners;
 
-  // A spin's own segment list wins while its result is on screen, so the gold
-  // highlight survives; otherwise show the current pool.
   const wheelSegments = segments.length
     ? segments
     : idleSegments.length
       ? idleSegments
       : [{ name: t('draw.placeholderSegment'), employeeId: '' }];
 
-  // Populate the wheel with the real pool before anything is spun, so it shows
-  // who is actually in the draw rather than an empty placeholder.
   const loadWheel = useCallback(() => {
+    if (!drawId) return;
     fetchWheel(drawId)
-      .then((data) => setIdleSegments(data.segments))
+      .then((data) => setIdleSegments(Array.isArray(data?.segments) ? data.segments : []))
       .catch(() => setIdleSegments([]));
   }, [drawId, fetchWheel]);
 
   useEffect(() => {
     loadWheel();
-  }, [loadWheel]);
+  }, [loadWheel, wheelRevision]);
 
-  const handleSpin = async () => {
+  const handleSpin = useCallback(async () => {
+    if (!canSpin) return;
     setSpinError(null);
     setRevealed(null);
+
     try {
       const result = await drawWinner(drawId);
       setSegments(result.segments);
       setWinnerIndex(result.winnerIndex);
       setPendingWinner(result.winner);
+      setIsSpinning(true);
       setSpinToken((token) => token + 1);
     } catch (error) {
       setSpinError(error.message);
+      setIsSpinning(false);
     }
-  };
+  }, [canSpin, drawId, drawWinner]);
 
   const handleSettled = () => {
-    setRevealed(pendingWinner);
-    setPendingWinner(null);
+    setIsSpinning(false);
+    if (pendingWinner) {
+      setRevealed(pendingWinner);
+    }
+    playWinnerCelebration(isMuted);
   };
 
   const handleReset = async () => {
     setConfirmingReset(false);
     setSpinError(null);
+    setIsSpinning(false);
     try {
       await resetWinners(drawId);
       setSegments([]);
@@ -89,6 +114,41 @@ export default function DrawPanel({ drawId, draw, entryCount }) {
     }
   };
 
+
+  // Keyboard shortcut listeners (Space/Enter to spin, Escape to exit fullscreen, M to mute, F to fullscreen)
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+
+      if (e.key === ' ' || e.key === 'Enter') {
+        if (canSpin) {
+          e.preventDefault();
+          handleSpin();
+        }
+      } else if (e.key === 'Escape' && isFullscreen) {
+        setIsFullscreen(false);
+      } else if (e.key === 'f' || e.key === 'F') {
+        setIsFullscreen((prev) => !prev);
+      } else if (e.key === 'm' || e.key === 'M') {
+        toggleMute();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [canSpin, handleSpin, isFullscreen]);
+
+  // Lock body scroll when in fullscreen presentation mode
+  useEffect(() => {
+    if (isFullscreen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [isFullscreen]);
+
   return (
     <section className="draw-panel">
       <header className="draw-panel__head">
@@ -100,11 +160,32 @@ export default function DrawPanel({ drawId, draw, entryCount }) {
               : t('draw.progressMeta', { done: shownWinners.length, total: winnerCount })}
           </p>
         </div>
-        {shownWinners.length > 0 && (
-          <Button variant="ghost" onClick={() => setConfirmingReset(true)} disabled={isDrawing || isSpinning}>
-            {t('draw.reset')}
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          <Button
+            variant="ghost"
+            onClick={toggleMute}
+            style={{ fontSize: '0.85rem' }}
+            aria-label={isMuted ? t('draw.soundMuted') : t('draw.soundOn')}
+          >
+            {isMuted ? '🔇 ' + t('draw.soundMuted') : '🔊 ' + t('draw.soundOn')}
           </Button>
-        )}
+          <Button
+            variant="secondary"
+            onClick={() => setIsFullscreen(true)}
+            style={{ fontSize: '0.85rem' }}
+          >
+            ⛶ {t('draw.fullscreen')}
+          </Button>
+          {shownWinners.length > 0 && (
+            <Button
+              variant="ghost"
+              onClick={() => setConfirmingReset(true)}
+              disabled={isDrawing || isSpinning}
+            >
+              {t('draw.reset')}
+            </Button>
+          )}
+        </div>
       </header>
 
       {spinError && <div className="form-alert" role="alert">{spinError}</div>}
@@ -115,6 +196,9 @@ export default function DrawPanel({ drawId, draw, entryCount }) {
           winnerIndex={winnerIndex}
           spinToken={spinToken}
           onSettled={handleSettled}
+          onSpinClick={handleSpin}
+          canSpin={canSpin}
+          isMuted={isMuted}
         />
 
         <div className="draw-panel__side">
@@ -143,13 +227,16 @@ export default function DrawPanel({ drawId, draw, entryCount }) {
 
           <Button
             onClick={handleSpin}
-            disabled={isDrawing || isSpinning || isComplete || entryCount === 0}
+            disabled={!canSpin}
+            style={{ minHeight: '44px' }}
           >
             {isSpinning
               ? t('draw.spinning')
-              : shownWinners.length === 0
-                ? t('draw.spin')
-                : t('draw.spinNext', { number: shownWinners.length + 1, total: winnerCount })}
+              : isComplete
+                ? t('draw.allWinnersSelected')
+                : shownWinners.length === 0
+                  ? t('draw.spin')
+                  : t('draw.spinNext', { number: shownWinners.length + 1, total: winnerCount })}
           </Button>
 
           <div className="draw-panel__winners">
@@ -182,6 +269,152 @@ export default function DrawPanel({ drawId, draw, entryCount }) {
         </div>
       </div>
 
+      {/* Fullscreen Presentation Mode Overlay */}
+      {isFullscreen && (
+        <div className="fullscreen-stage" role="dialog" aria-modal="true">
+          {/* Top Floating Bar */}
+          <header className="fullscreen-stage__header">
+            <div className="fullscreen-stage__title-group">
+              <h1 className="fullscreen-stage__title">{draw?.title || t('draw.title')}</h1>
+              {draw?.prizeDetails && (
+                <p className="fullscreen-stage__prize">🎁 {draw.prizeDetails}</p>
+              )}
+            </div>
+            <div className="fullscreen-stage__controls">
+              <span className="fullscreen-stage__badge">
+                🏆 {shownWinners.length} / {winnerCount} {t('draw.winnersTitle')}
+              </span>
+              <button
+                type="button"
+                className="fullscreen-stage__btn"
+                onClick={toggleMute}
+                title={isMuted ? t('draw.soundMuted') : t('draw.soundOn')}
+              >
+                {isMuted ? '🔇' : '🔊'}
+              </button>
+              <button
+                type="button"
+                className="fullscreen-stage__btn"
+                onClick={() => setShowFullscreenWinners((v) => !v)}
+                title={t('draw.winnersTitle')}
+              >
+                📋
+              </button>
+              <button
+                type="button"
+                className="fullscreen-stage__btn fullscreen-stage__btn--close"
+                onClick={() => setIsFullscreen(false)}
+                title={t('draw.exitFullscreen')}
+              >
+                ✕
+              </button>
+            </div>
+          </header>
+
+          {/* Central Stage: Huge Wheel & Winner Pop */}
+          <main className="fullscreen-stage__body">
+            <div className="fullscreen-stage__wheel-container">
+              <SpinWheel
+                segments={wheelSegments}
+                winnerIndex={winnerIndex}
+                spinToken={spinToken}
+                onSettled={handleSettled}
+                onSpinClick={handleSpin}
+                canSpin={canSpin}
+                isMuted={isMuted}
+              />
+            </div>
+
+            {/* Winner Announcement Popup in Fullscreen */}
+            {revealed && (
+              <div className="fullscreen-winner-overlay" onClick={() => setRevealed(null)}>
+                <div className="fullscreen-winner-card" onClick={(e) => e.stopPropagation()}>
+                  <span className="fullscreen-winner-card__crown">👑</span>
+                  <span className="fullscreen-winner-card__label">{t('draw.winnerLabel')}</span>
+                  <h2 className="fullscreen-winner-card__name" dir="auto">{revealed.name}</h2>
+                  {revealed.employeeId && (
+                    <span className="fullscreen-winner-card__id">ID: {revealed.employeeId}</span>
+                  )}
+                  <span className="confetti" aria-hidden="true">
+                    {Array.from({ length: 24 }).map((_, index) => (
+                      <i key={index} style={{ '--i': index }} />
+                    ))}
+                  </span>
+                  <Button
+                    variant="primary"
+                    onClick={() => setRevealed(null)}
+                    style={{ marginBlockStart: '1rem', minWidth: '120px' }}
+                  >
+                    OK
+                  </Button>
+                </div>
+              </div>
+            )}
+          </main>
+
+          {/* Bottom Floating Action Bar */}
+          <footer className="fullscreen-stage__footer">
+            <div className="fullscreen-stage__action-bar">
+              <Button
+                variant="primary"
+                onClick={handleSpin}
+                disabled={!canSpin}
+                style={{
+                  fontSize: '1.25rem',
+                  padding: '0.8rem 2.4rem',
+                  borderRadius: '30px',
+                  boxShadow: '0 8px 24px rgba(80, 57, 150, 0.4)',
+                }}
+              >
+                {isSpinning
+                  ? '🎲 ' + t('draw.spinning')
+                  : isComplete
+                    ? '🏆 ' + t('draw.allWinnersSelected')
+                    : shownWinners.length === 0
+                      ? '🎯 ' + t('draw.spin')
+                      : '🎯 ' + t('draw.spinNext', { number: shownWinners.length + 1, total: winnerCount })}
+              </Button>
+              <p className="fullscreen-stage__hint">
+                {canSpin ? t('draw.pressSpaceToSpin') : isComplete ? t('draw.lockedHint') : ''}
+              </p>
+            </div>
+          </footer>
+
+          {/* Slide-out Winners Drawer in Fullscreen */}
+          {showFullscreenWinners && (
+            <aside className="fullscreen-drawer">
+              <div className="fullscreen-drawer__header">
+                <h3>{t('draw.winnersTitle')} ({shownWinners.length}/{winnerCount})</h3>
+                <button
+                  type="button"
+                  className="fullscreen-stage__btn"
+                  onClick={() => setShowFullscreenWinners(false)}
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="fullscreen-drawer__content">
+                {shownWinners.length === 0 ? (
+                  <p>{t('draw.winnersEmpty')}</p>
+                ) : (
+                  <ol className="winner-list">
+                    {shownWinners.map((winner, index) => (
+                      <li key={winner.entryId} className="winner-list__item">
+                        <span className="winner-list__rank">{index + 1}</span>
+                        <span className="winner-list__name" dir="auto">{winner.name}</span>
+                        {winner.employeeId && (
+                          <span className="winner-list__id">{winner.employeeId}</span>
+                        )}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
+            </aside>
+          )}
+        </div>
+      )}
+
       {confirmingReset && (
         <div className="modal" role="dialog" aria-modal="true" aria-labelledby="reset-title">
           <div className="modal__panel">
@@ -203,3 +436,4 @@ export default function DrawPanel({ drawId, draw, entryCount }) {
     </section>
   );
 }
+

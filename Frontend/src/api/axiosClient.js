@@ -40,7 +40,11 @@ axiosClient.interceptors.response.use(
       errorMessage = error.message;
     }
 
-    return Promise.reject(new Error(errorMessage));
+    // Keep the status alongside the message: matching on the message text would
+    // break as soon as the API answers in another language.
+    const normalized = new Error(errorMessage);
+    normalized.status = error.response?.status;
+    return Promise.reject(normalized);
   }
 );
 

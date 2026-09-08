@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Button from '../components/form/Button';
 import Checkbox from '../components/form/Checkbox';
 import FormSection from '../components/form/FormSection';
@@ -7,7 +7,9 @@ import TextField from '../components/form/TextField';
 import PageShell from '../components/layout/PageShell';
 import { useLanguage } from '../i18n/LanguageContext';
 import { usePrizeDrawStore } from '../store/prizeDraw.store';
+import { MAX_UPLOAD_BYTES, isAcceptedUpload } from '../utils/uploads';
 import InvalidLinkPage from './InvalidLinkPage';
+import { computeVisibility, questionKeyOf } from '../shared/branching';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -19,11 +21,17 @@ export default function EnterPrizeDrawPage({ id }) {
   const [values, setValues] = useState(emptyEntry);
   const [answers, setAnswers] = useState({});
   const [errors, setErrors] = useState({});
+  // The employee ID the server has told us already entered. Held separately
+  // from `errors` because handleSubmit rebuilds that object from scratch.
+  const [duplicateId, setDuplicateId] = useState('');
   const [done, setDone] = useState(false);
   const firstInvalidRef = useRef(null);
   const shouldFocus = useRef(false);
+  // The employee ID a background duplicate check was started for, so a slow
+  // reply about an ID the entrant has since edited can be discarded.
+  const checkedIdRef = useRef('');
 
-  const { activeItem: form, isLoading, error: storeError, fetchPrizeDrawById, submitEntry, clearError } = usePrizeDrawStore();
+  const { activeItem: form, isLoading, error: storeError, fetchPrizeDrawById, submitEntry, checkDuplicate, clearError } = usePrizeDrawStore();
 
   useEffect(() => {
     fetchPrizeDrawById(id);
@@ -43,43 +51,90 @@ export default function EnterPrizeDrawPage({ id }) {
   const setAnswer = (questionId, value) =>
     setAnswers((current) => ({ ...current, [questionId]: value }));
 
+  // Editing the ID invalidates whatever the last check said about it.
+  const handleEmployeeIdChange = (event) => {
+    setValues((current) => ({ ...current, employeeId: event.target.value }));
+    setDuplicateId('');
+    setErrors((current) => {
+      if (!current.employeeId) return current;
+      const { employeeId: _removed, ...rest } = current;
+      return rest;
+    });
+  };
+
+  // Tell the entrant they have already entered before they fill the rest in.
+  const handleEmployeeIdBlur = async () => {
+    const value = values.employeeId.trim();
+    checkedIdRef.current = value;
+    if (!value) return;
+
+    const hasEntered = await checkDuplicate(id, value);
+    // Ignore a reply for an ID that is no longer in the field.
+    if (!hasEntered || checkedIdRef.current !== value) return;
+
+    setDuplicateId(value);
+    setErrors((current) => ({ ...current, employeeId: t('validation.alreadyEntered') }));
+  };
+
   // Populated only when the creator gated this draw behind a questionnaire.
-  const questions = form?.questionnaire?.questions || [];
+  const questions = useMemo(() => form?.questionnaire?.questions || [], [form]);
+
+  // Same evaluator the questionnaire responder uses — this screen is a
+  // second responder runtime sharing the same server submit path, so it
+  // must hide questions exactly the same way or a gated draw would show
+  // questions the respondent should never see.
+  const visibility = useMemo(
+    () => computeVisibility(questions, new Map(Object.entries(answers))),
+    [questions, answers],
+  );
+  const isShown = (question) => visibility.get(questionKeyOf(question)) !== false;
+  const visibleQuestions = questions.filter(isShown);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (!form) return;
-    
+
     const nextErrors = {};
 
     if (!values.name.trim()) nextErrors.name = t('validation.nameRequired');
     if (!values.employeeId.trim()) nextErrors.employeeId = t('validation.employeeIdRequired');
+    else if (values.employeeId.trim() === duplicateId) nextErrors.employeeId = t('validation.alreadyEntered');
     if (!values.email.trim()) nextErrors.email = t('validation.emailRequired');
     else if (!EMAIL_PATTERN.test(values.email.trim())) nextErrors.email = t('validation.emailInvalid');
     if (!values.consent) nextErrors.consent = t('validation.consentRequired');
 
-    // Gated draws carry the questionnaire on this same screen.
-    questions.forEach((question) => {
-      const answer = answers[question._id];
+    // Gated draws carry the questionnaire on this same screen. A hidden
+    // question — even a required one — must never block entry.
+    visibleQuestions.forEach((question) => {
+      const key = questionKeyOf(question);
+      const answer = answers[key];
       const isFile = question.type === 'file';
+      const isCheckbox = question.type === 'checkbox';
       const blank = isFile
         ? !answer
-        : typeof answer === 'string'
-          ? !answer.trim()
-          : answer === undefined || answer === null;
+        : isCheckbox
+          ? !Array.isArray(answer) || answer.length === 0
+          : typeof answer === 'string'
+            ? !answer.trim()
+            : answer === undefined || answer === null;
 
       if (question.isRequired && blank) {
-        if (question.type === 'multipleChoice') nextErrors[question._id] = t('validation.chooseOption');
-        else if (question.type === 'rating') nextErrors[question._id] = t('validation.chooseRating');
-        else nextErrors[question._id] = t('validation.answerRequired');
+        if (question.type === 'multipleChoice' || question.type === 'checkbox') nextErrors[key] = t('validation.chooseOption');
+        else if (question.type === 'rating') nextErrors[key] = t('validation.chooseRating');
+        else nextErrors[key] = t('validation.answerRequired');
       }
+
 
       if (!blank && question.type === 'email' && !EMAIL_PATTERN.test(String(answer).trim())) {
-        nextErrors[question._id] = t('validation.emailInvalid');
+        nextErrors[key] = t('validation.emailInvalid');
       }
 
-      if (!blank && isFile && answer.type !== 'application/pdf') {
-        nextErrors[question._id] = t('validation.pdfOnly');
+      if (!blank && isFile && !isAcceptedUpload(answer)) {
+        nextErrors[key] = t('validation.fileType');
+      }
+
+      if (!blank && isFile && answer.size > MAX_UPLOAD_BYTES) {
+        nextErrors[key] = t('validation.fileTooLarge', { max: 10 });
       }
     });
 
@@ -96,15 +151,20 @@ export default function EnterPrizeDrawPage({ id }) {
     if (values.phone.trim()) payload.append('phone', values.phone.trim());
     payload.append('consent', values.consent);
 
-    if (questions.length) {
-      const responses = questions.map((question) => {
-        const answer = answers[question._id];
+    if (visibleQuestions.length) {
+      // Hidden questions are never sent — the server re-derives visibility
+      // independently anyway, so this is a courtesy, not the enforcement point.
+      const responses = visibleQuestions.map((question) => {
+        // Matched by identity server-side rather than by wording.
+        const questionKey = questionKeyOf(question);
+        const answer = answers[questionKey];
         if (question.type === 'file') {
           if (answer) payload.append(`file_${question._id}`, answer);
-          return { question: question.text, type: question.type, answer: null };
+          return { question: question.text, questionKey, type: question.type, answer: null };
         }
         return {
           question: question.text,
+          questionKey,
           type: question.type,
           answer: typeof answer === 'string' ? answer.trim() : answer,
         };
@@ -116,7 +176,14 @@ export default function EnterPrizeDrawPage({ id }) {
       await submitEntry(id, payload);
       setDone(true);
     } catch (err) {
-      // Store handles error
+      // The banner shows the server's message; point at the field too so it is
+      // obvious which detail needs changing.
+      if (err.status === 409) {
+        setDuplicateId(values.employeeId.trim());
+        setErrors({ employeeId: t('validation.alreadyEntered') });
+        shouldFocus.current = true;
+      }
+      // Anything else is left to the store's banner.
     }
   };
 
@@ -126,6 +193,18 @@ export default function EnterPrizeDrawPage({ id }) {
 
   if (!form) {
     return <InvalidLinkPage />;
+  }
+
+  // Manual draws are managed directly by an administrator.
+  if (form.entryMethod === 'manual') {
+    return (
+      <PageShell title={form.title} subtitle={form.description || undefined}>
+        <div className="notice">
+          <h2 className="notice__title">{t('respond.manualDrawTitle')}</h2>
+          <p className="notice__body">{t('respond.manualDrawBody')}</p>
+        </div>
+      </PageShell>
+    );
   }
 
   // The draw only accepts entries inside its own window.
@@ -159,15 +238,16 @@ export default function EnterPrizeDrawPage({ id }) {
   }
 
   const firstErrorField = ['name', 'employeeId', 'email', 'consent'].find((field) => errors[field]);
-  const firstInvalidQuestionId = firstErrorField
+  const firstInvalidQuestion = firstErrorField
     ? undefined
-    : questions.find((question) => errors[question._id])?._id;
+    : visibleQuestions.find((question) => errors[questionKeyOf(question)]);
+  const firstInvalidQuestionKey = firstInvalidQuestion ? questionKeyOf(firstInvalidQuestion) : undefined;
 
   return (
     <PageShell title={form.title} subtitle={form.description || undefined}>
       <form onSubmit={handleSubmit} noValidate>
         {Object.keys(errors).length > 0 && (
-          <div className="form-alert" role="alert">{t('validation.formHasErrors')}</div>
+          <div className="form-alert" role="alert">{t('validation.fixHighlighted')}</div>
         )}
         {storeError && <div className="form-alert" role="alert">{storeError}</div>}
 
@@ -195,7 +275,8 @@ export default function EnterPrizeDrawPage({ id }) {
             maxLength={60}
             value={values.employeeId}
             error={errors.employeeId}
-            onChange={setField('employeeId')}
+            onChange={handleEmployeeIdChange}
+            onBlur={handleEmployeeIdBlur}
             dir="auto"
           />
           <TextField
@@ -227,26 +308,29 @@ export default function EnterPrizeDrawPage({ id }) {
           />
         </FormSection>
 
-        {questions.length > 0 && (
+        {visibleQuestions.length > 0 && (
           <FormSection
             title={form.questionnaire.title}
             description={form.questionnaire.description || t('respond.questionnaireGateHint')}
             icon="list"
           >
-            {questions.map((question, index) => (
-              <div key={question._id} className="gated-question">
-                <p className="respond__counter">
-                  {t('respond.questionOf', { number: index + 1, total: questions.length })}
-                </p>
-                <QuestionField
-                  question={question}
-                  error={errors[question._id]}
-                  value={answers[question._id]}
-                  onChange={(value) => setAnswer(question._id, value)}
-                  inputRef={question._id === firstInvalidQuestionId ? firstInvalidRef : undefined}
-                />
-              </div>
-            ))}
+            {visibleQuestions.map((question, index) => {
+              const key = questionKeyOf(question);
+              return (
+                <div key={question._id} className="gated-question">
+                  <p className="respond__counter">
+                    {t('respond.questionOf', { number: index + 1, total: visibleQuestions.length })}
+                  </p>
+                  <QuestionField
+                    question={question}
+                    error={errors[key]}
+                    value={answers[key]}
+                    onChange={(value) => setAnswer(key, value)}
+                    inputRef={key === firstInvalidQuestionKey ? firstInvalidRef : undefined}
+                  />
+                </div>
+              );
+            })}
           </FormSection>
         )}
 

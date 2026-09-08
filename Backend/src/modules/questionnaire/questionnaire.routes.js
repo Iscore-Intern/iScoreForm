@@ -6,7 +6,7 @@
 import { Router } from 'express';
 import asyncHandler from '../../middlewares/asyncHandler.js';
 import validateRequest from '../../middlewares/validateRequest.js';
-import { uploadBanner } from '../../middlewares/upload.js';
+import { uploadBanner, uploadBackground } from '../../middlewares/upload.js';
 import * as controller from './questionnaire.controller.js';
 import {
   createQuestionnaireSchema,
@@ -20,6 +20,7 @@ router.get('/', asyncHandler(controller.list));
 router.get('/:id', asyncHandler(controller.getById));
 router.put('/:id', validateRequest(updateQuestionnaireSchema), asyncHandler(controller.update));
 router.delete('/:id', asyncHandler(controller.remove));
+router.post('/:id/restore', asyncHandler(controller.restore));
 
 // Banner upload
 router.post(
@@ -28,4 +29,13 @@ router.post(
   asyncHandler(controller.uploadBanner)
 );
 
+// Background upload & removal
+router.post(
+  '/:id/background',
+  uploadBackground.single('background'),
+  asyncHandler(controller.uploadBackground)
+);
+router.delete('/:id/background', asyncHandler(controller.deleteBackground));
+
 export default router;
+

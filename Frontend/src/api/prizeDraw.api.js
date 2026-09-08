@@ -19,6 +19,16 @@ export const getPrizeDrawById = (id) => {
 };
 
 /**
+ * Saves changes to an existing prize draw.
+ * @param {string} id
+ * @param {Object} payload - Only the fields being changed.
+ * @returns {Promise<Object>}
+ */
+export const updatePrizeDraw = (id, payload) => {
+  return axiosClient.put(`/prize-draws/${id}`, payload);
+};
+
+/**
  * Enters a prize draw.
  * @param {string} id - Prize Draw ID
  * @param {FormData} payload - name, employeeId, email, phone, consent, and
@@ -27,6 +37,19 @@ export const getPrizeDrawById = (id) => {
  */
 export const submitPrizeDrawEntry = (id, payload) => {
   return axiosClient.post(`/prize-draws/${id}/entries`, payload);
+};
+
+/**
+ * Checks whether an employee has already entered a draw, so the entrant is
+ * told before they fill the form in rather than after.
+ * @param {string} id - Prize Draw ID
+ * @param {string} employeeId
+ * @returns {Promise<{ hasEntered: boolean }>}
+ */
+export const checkPrizeDrawEntry = (id, employeeId) => {
+  return axiosClient.get(`/prize-draws/${id}/entries/check`, {
+    params: { employeeId },
+  });
 };
 
 /**
@@ -66,3 +89,81 @@ export const resetPrizeDrawWinners = (id) => {
 export const getPrizeDrawWheel = (id) => {
   return axiosClient.get(`/prize-draws/${id}/wheel`);
 };
+
+/**
+ * Manually adds an entry into a prize draw by the admin.
+ * @param {string} id - Prize Draw ID
+ * @param {Object} payload - { name, employeeId, email, phone }
+ * @returns {Promise<Object>}
+ */
+export const addManualPrizeDrawEntry = (id, payload) => {
+  return axiosClient.post(`/prize-draws/${id}/entries/manual`, payload);
+};
+
+/**
+ * Deletes an entry from a prize draw.
+ * @param {string} drawId - Prize Draw ID
+ * @param {string} entryId - Entry ID
+ * @returns {Promise<Object>}
+ */
+export const deletePrizeDrawEntry = (drawId, entryId) => {
+  return axiosClient.delete(`/prize-draws/${drawId}/entries/${entryId}`);
+};
+
+/**
+ * Uploads an Excel file to bulk-import participants into a prize draw.
+ * @param {string} id - Prize Draw ID
+ * @param {File} file
+ * @returns {Promise<Object>}
+ */
+export const uploadPrizeDrawExcel = (id, file) => {
+  const formData = new FormData();
+  formData.append('file', file);
+  return axiosClient.post(`/prize-draws/${id}/entries/upload-excel`, formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+  });
+};
+
+/**
+ * Downloads the sample Excel template for bulk participant import.
+ * @param {string} id - Prize Draw ID
+ * @returns {Promise<Blob>}
+ */
+export const downloadPrizeDrawTemplate = (id) => {
+  return axiosClient.get(`/prize-draws/${id}/entries/template`, {
+    responseType: 'blob',
+  });
+};
+
+/**
+ * Toggles or sets whether an entrant is excluded from winning.
+ * @param {string} drawId - Prize Draw ID
+ * @param {string} entryId - Entry ID
+ * @param {boolean} [isBlocked]
+ * @returns {Promise<Object>}
+ */
+export const togglePrizeDrawEntryBlock = (drawId, entryId, isBlocked) => {
+  return axiosClient.post(`/prize-draws/${drawId}/entries/${entryId}/toggle-block`, {
+    isBlocked,
+  });
+};
+
+/**
+ * Bulk sets excluded status for multiple entrants.
+ * @param {string} drawId - Prize Draw ID
+ * @param {string[]} entryIds
+ * @param {boolean} isBlocked
+ * @returns {Promise<Object>}
+ */
+export const batchSetPrizeDrawEntryBlock = (drawId, entryIds, isBlocked) => {
+  return axiosClient.post(`/prize-draws/${drawId}/entries/batch-block`, {
+    entryIds,
+    isBlocked,
+  });
+};
+
+
+
+

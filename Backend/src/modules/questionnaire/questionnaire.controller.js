@@ -48,7 +48,15 @@ export async function update(req, res) {
  */
 export async function remove(req, res) {
   const questionnaire = await questionnaireService.deleteQuestionnaire(req.params.id);
-  sendSuccess(res, questionnaire, 'Questionnaire closed');
+  sendSuccess(res, questionnaire, 'Form moved to Recently Deleted');
+}
+
+/**
+ * POST /api/questionnaires/:id/restore
+ */
+export async function restore(req, res) {
+  const questionnaire = await questionnaireService.restoreQuestionnaire(req.params.id);
+  sendSuccess(res, questionnaire, 'Form restored');
 }
 
 /**
@@ -56,7 +64,7 @@ export async function remove(req, res) {
  */
 export async function uploadBanner(req, res) {
   if (!req.file) {
-    throw ApiError.badRequest('No banner image uploaded');
+    throw ApiError.badRequest('Please choose a banner image to upload.');
   }
   
   const imageBanner = `/uploads/banners/${req.file.filename}`;
@@ -64,3 +72,26 @@ export async function uploadBanner(req, res) {
   
   sendSuccess(res, questionnaire, 'Banner uploaded successfully');
 }
+
+/**
+ * POST /api/questionnaires/:id/background
+ */
+export async function uploadBackground(req, res) {
+  if (!req.file) {
+    throw ApiError.badRequest('Please choose a background image to upload.');
+  }
+  
+  const backgroundImage = `/uploads/backgrounds/${req.file.filename}`;
+  const questionnaire = await questionnaireService.updateQuestionnaire(req.params.id, { backgroundImage });
+  
+  sendSuccess(res, questionnaire, 'Background image uploaded successfully');
+}
+
+/**
+ * DELETE /api/questionnaires/:id/background
+ */
+export async function deleteBackground(req, res) {
+  const questionnaire = await questionnaireService.updateQuestionnaire(req.params.id, { backgroundImage: null });
+  sendSuccess(res, questionnaire, 'Background image removed');
+}
+

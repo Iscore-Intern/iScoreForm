@@ -24,18 +24,60 @@ const emptyForm = () => ({
   endDate: '',
 });
 
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
+
+/** Turns a saved draw into the shape this editor works in. */
+const formFromApi = (data) => ({
+  title: data.title || '',
+  description: data.description || '',
+  prizeDetails: data.prizeDetails || '',
+  entryMethod: data.entryMethod || 'automatic',
+  questionnaireId: data.questionnaireId ? String(data.questionnaireId) : '',
+  winnerCount: String(data.winnerCount ?? 1),
+  startDate: data.startDate ? new Date(data.startDate).toISOString().slice(0, 10) : '',
+  endDate: data.endDate ? new Date(data.endDate).toISOString().slice(0, 10) : '',
+});
 
 export default function CreatePrizeDrawPage() {
   const navigate = useNavigate();
+  const { id: editId } = useParams();
+  const isEditing = Boolean(editId);
   const { t } = useLanguage();
   const [values, setValues] = useState(emptyForm);
   const [errors, setErrors] = useState({});
   const [saved, setSaved] = useState(null);
+  // Entries already received, so the warning can say how many are affected.
+  const [replyCount, setReplyCount] = useState(0);
+  const [loadFailed, setLoadFailed] = useState(false);
   const firstInvalidRef = useRef(null);
   const shouldFocus = useRef(false);
 
-  const { createPrizeDraw, isLoading, error: storeError, clearError } = usePrizeDrawStore();
+  const {
+    createPrizeDraw,
+    updatePrizeDraw,
+    fetchPrizeDrawById,
+    listEntries,
+    isLoading,
+    error: storeError,
+    clearError,
+  } = usePrizeDrawStore();
+
+  // Editing: pull the saved draw in and fill the editor with it.
+  useEffect(() => {
+    if (!isEditing) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const data = await fetchPrizeDrawById(editId);
+        if (!cancelled) setValues(formFromApi(data));
+        const page = await listEntries(editId, { page: 1, limit: 1 }).catch(() => null);
+        if (!cancelled && page) setReplyCount(page.total || 0);
+      } catch {
+        if (!cancelled) setLoadFailed(true);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [isEditing, editId, fetchPrizeDrawById, listEntries]);
   const { questionnairesData, listQuestionnaires } = useQuestionnaireStore();
 
   const requiresQuestionnaire = values.entryMethod === 'questionnaire';
@@ -81,7 +123,9 @@ export default function CreatePrizeDrawPage() {
     };
 
     try {
-      const data = await createPrizeDraw(payload);
+      const data = isEditing
+        ? await updatePrizeDraw(editId, payload)
+        : await createPrizeDraw(payload);
       setSaved(data);
     } catch (err) {
       // Store handles error state
@@ -89,18 +133,35 @@ export default function CreatePrizeDrawPage() {
   };
 
   const reset = () => {
+    if (isEditing) {
+      navigate(`/form/prizeDraw/${editId}`);
+      return;
+    }
     setValues(emptyForm());
     setErrors({});
     setSaved(null);
     clearError();
   };
 
+  if (loadFailed) {
+    return (
+      <PageShell title={t('prizeDraw.editTitle')} showToggle>
+        <div className="form-alert" role="alert">{storeError || t('overview.loadFailed')}</div>
+        <div style={{ marginTop: '1rem' }}>
+          <Button onClick={() => navigate('/')}>{t('overview.back')}</Button>
+        </div>
+      </PageShell>
+    );
+  }
+
   if (saved) {
     return (
-      <PageShell title={t('prizeDraw.pageTitle')} showToggle>
+      <PageShell title={isEditing ? t('prizeDraw.editTitle') : t('prizeDraw.pageTitle')} showToggle>
         <div className="success">
           <div className="success__badge" aria-hidden="true">✓</div>
-          <h2 className="success__title">{t('prizeDraw.successTitle')}</h2>
+          <h2 className="success__title">
+            {isEditing ? t('prizeDraw.savedTitle') : t('prizeDraw.successTitle')}
+          </h2>
           <p className="success__body">
             {t('prizeDraw.successBody', {
               title: saved.title,
@@ -109,7 +170,18 @@ export default function CreatePrizeDrawPage() {
             })}
           </p>
           <ShareLink url={buildFormUrl(saved._id, 'prizeDraw')} />
-          <Button onClick={reset}>{t('common.createAnother')}</Button>
+          <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', marginTop: '1rem' }}>
+            {isEditing ? (
+              <Button onClick={() => navigate(`/form/prizeDraw/${saved._id}`)}>
+                {t('overview.backToForm')}
+              </Button>
+            ) : (
+              <Button onClick={reset}>{t('common.createAnother')}</Button>
+            )}
+            <Button variant="secondary" onClick={() => navigate(`/prize-draw/${saved._id}/entrants`)}>
+              {t('formsList.viewEntries')}
+            </Button>
+          </div>
         </div>
       </PageShell>
     );
@@ -117,6 +189,7 @@ export default function CreatePrizeDrawPage() {
 
   const entryMethods = [
     { value: 'automatic', label: t('prizeDraw.methods.automatic') },
+    { value: 'manual', label: t('prizeDraw.methods.manual') },
     { value: 'questionnaire', label: t('prizeDraw.methods.questionnaire') },
   ];
 
@@ -141,13 +214,28 @@ export default function CreatePrizeDrawPage() {
 
   return (
     <PageShell
-      title={t('prizeDraw.pageTitle')}
-      subtitle={t('prizeDraw.pageSubtitle')}
+      title={isEditing ? t('prizeDraw.editTitle') : t('prizeDraw.pageTitle')}
+      subtitle={isEditing ? t('prizeDraw.editSubtitle') : t('prizeDraw.pageSubtitle')}
       showToggle
     >
+      {isEditing && (
+        <div style={{ marginBottom: '1.5rem' }}>
+          <Button variant="ghost" onClick={() => navigate(`/form/prizeDraw/${editId}`)}>
+            {t('overview.backToForm')}
+          </Button>
+        </div>
+      )}
+
       <form onSubmit={handleSubmit} noValidate>
         {hasErrors(errors) && <div className="form-alert" role="alert">{t('validation.formHasErrors')}</div>}
         {storeError && <div className="form-alert" role="alert">{storeError}</div>}
+
+        {isEditing && replyCount > 0 && (
+          <div className="notice" role="status" style={{ marginBottom: '1.5rem' }}>
+            <h2 className="notice__title">{t('prizeDraw.editWarnTitle', { count: replyCount })}</h2>
+            <p className="notice__body">{t('prizeDraw.editWarnBody')}</p>
+          </div>
+        )}
 
         <FormSection title={t('prizeDraw.basicSection')} icon="document">
           <TextField
@@ -229,9 +317,15 @@ export default function CreatePrizeDrawPage() {
         </FormSection>
 
         <div className="form-actions">
-          <Button type="submit" disabled={isLoading}>{t('prizeDraw.submit')}</Button>
-          <Button variant="ghost" onClick={reset}>
-            {t('common.cancel')}
+          <Button type="submit" disabled={isLoading}>
+            {isLoading
+              ? t('common.saving')
+              : isEditing
+                ? t('prizeDraw.saveChanges')
+                : t('prizeDraw.submit')}
+          </Button>
+          <Button variant="ghost" onClick={reset} disabled={isLoading}>
+            {isEditing ? t('common.discard') : t('common.cancel')}
           </Button>
         </div>
       </form>

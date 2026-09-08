@@ -6,6 +6,7 @@ import TextArea from './TextArea';
 import TextField from './TextField';
 import Button from './Button';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { UPLOAD_ACCEPT_ATTR, MAX_UPLOAD_BYTES } from '../../utils/uploads';
 
 export default function QuestionField({ question, error, value, onChange, inputRef }) {
   const { t } = useLanguage();
@@ -38,6 +39,61 @@ export default function QuestionField({ question, error, value, onChange, inputR
           onChange={onChange}
         />
       );
+    case 'checkbox': {
+      const selected = Array.isArray(value) ? value : [];
+      const handleToggle = (optionText) => {
+        const next = selected.includes(optionText)
+          ? selected.filter((item) => item !== optionText)
+          : [...selected, optionText];
+        onChange(next);
+      };
+
+      return (
+        <div className="form-field" ref={inputRef}>
+          <label className="form-field__label">{common.label}</label>
+          <div className="checkbox-group" style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', marginBlock: '0.5rem' }}>
+            {(question.options || []).map((option, optIdx) => {
+              const isChecked = selected.includes(option);
+              return (
+                <label
+                  key={`${option}-${optIdx}`}
+                  className="checkbox-option-card"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.75rem',
+                    padding: '0.6rem 0.9rem',
+                    borderRadius: '8px',
+                    border: isChecked ? '1px solid #503996' : '1px solid #e5e7eb',
+                    backgroundColor: isChecked ? 'rgba(80, 57, 150, 0.05)' : '#fff',
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={isChecked}
+                    onChange={() => handleToggle(option)}
+                    style={{
+                      width: '1.2rem',
+                      height: '1.2rem',
+                      accentColor: '#503996',
+                      cursor: 'pointer',
+                    }}
+                  />
+                  <span dir="auto" style={{ fontSize: 'var(--font-size-sm, 0.95rem)', fontWeight: isChecked ? 600 : 400, color: isChecked ? '#2e1065' : 'inherit' }}>
+                    {option}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+          {error && <p className="form-field__error" role="alert">{error}</p>}
+        </div>
+      );
+    }
+
     case 'rating':
       return (
         <RatingScale
@@ -88,10 +144,13 @@ export default function QuestionField({ question, error, value, onChange, inputR
     case 'file':
       return (
         <div className="form-field">
-          <label className="form-field__label">{common.label} (PDF Only)</label>
+          <label className="form-field__label">{common.label}</label>
+          <p className="form-field__hint">
+            {t('validation.fileTypesHint', { max: MAX_UPLOAD_BYTES / (1024 * 1024) })}
+          </p>
           <input
             type="file"
-            accept="application/pdf"
+            accept={UPLOAD_ACCEPT_ATTR}
             ref={inputRef}
             onChange={(event) => onChange(event.target.files[0])}
             style={{ 

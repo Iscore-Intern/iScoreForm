@@ -1,21 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import Button from '../components/form/Button';
 import DrawPanel from '../components/DrawPanel';
-import TextField from '../components/form/TextField';
 import PageShell from '../components/layout/PageShell';
 import { useLanguage } from '../i18n/LanguageContext';
 import { usePrizeDrawStore } from '../store/prizeDraw.store';
 
-const PAGE_SIZE = 20;
-
+/**
+ * The gameshow half of a prize draw: just the wheel. Adding names, importing
+ * Excel, and managing eligibility all live on their own screen
+ * (PrizeDrawEntrantsPage) — this one only ever needs the entrant count and
+ * the draw's own winners, so it stays focused on spinning.
+ */
 export default function PrizeDrawDashboardPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { t } = useLanguage();
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState('');
-  const [appliedSearch, setAppliedSearch] = useState('');
 
   const {
     activeItem: draw,
@@ -24,29 +24,30 @@ export default function PrizeDrawDashboardPage() {
     error,
     fetchPrizeDrawById,
     listEntries,
-    clearEntries,
   } = usePrizeDrawStore();
 
   useEffect(() => {
     fetchPrizeDrawById(id).catch(() => {});
-    return () => clearEntries();
-  }, [id, fetchPrizeDrawById, clearEntries]);
+    // Only the total is needed here — page 1, limit 1 is the cheapest way to
+    // get it without pulling the whole entrant table onto this screen.
+    listEntries(id, { page: 1, limit: 1 }).catch(() => {});
+    return () => {
+      usePrizeDrawStore.getState().clearEntries();
+    };
+  }, [id, fetchPrizeDrawById, listEntries]);
 
-  useEffect(() => {
-    listEntries(id, { page, limit: PAGE_SIZE, search: appliedSearch || undefined }).catch(() => {});
-  }, [id, page, appliedSearch, listEntries]);
-
-  const applySearch = (event) => {
-    event.preventDefault();
-    setAppliedSearch(search.trim());
-    setPage(1);
-  };
-
-  const clearSearch = () => {
-    setSearch('');
-    setAppliedSearch('');
-    setPage(1);
-  };
+  if (isLoading && !draw) {
+    return (
+      <PageShell title={t('draw.pageTitle')} showToggle>
+        <div className="dashboard__bar">
+          <Button variant="ghost" onClick={() => navigate('/')}>
+            {t('prizeDashboard.back')}
+          </Button>
+        </div>
+        <p>{t('prizeDashboard.loading')}</p>
+      </PageShell>
+    );
+  }
 
   if (error) {
     return (
@@ -59,14 +60,11 @@ export default function PrizeDrawDashboardPage() {
     );
   }
 
-  const entries = entriesData?.items || [];
   const total = entriesData?.total ?? 0;
-  const totalPages = entriesData?.totalPages || Math.ceil(total / PAGE_SIZE) || 1;
-  const isGated = draw?.entryMethod === 'questionnaire';
 
   return (
     <PageShell
-      title={draw?.title ? t('prizeDashboard.titleFor', { title: draw.title }) : t('prizeDashboard.title')}
+      title={draw?.title ? t('draw.pageTitleFor', { title: draw.title }) : t('draw.pageTitle')}
       subtitle={draw?.prizeDetails || undefined}
       showToggle
     >
@@ -81,90 +79,6 @@ export default function PrizeDrawDashboardPage() {
       </div>
 
       <DrawPanel drawId={id} draw={draw} entryCount={total} />
-
-      {isGated && (
-        <p className="dashboard__note">
-          {draw?.questionnaire?.title
-            ? t('prizeDashboard.gatedBy', { title: draw.questionnaire.title })
-            : t('prizeDashboard.gatedGeneric')}
-        </p>
-      )}
-
-      <form className="dashboard__filters" onSubmit={applySearch}>
-        <TextField
-          label={t('prizeDashboard.search')}
-          placeholder={t('prizeDashboard.searchPlaceholder')}
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          dir="auto"
-        />
-        <div className="dashboard__filter-actions">
-          <Button type="submit">{t('prizeDashboard.searchSubmit')}</Button>
-          <Button type="button" variant="ghost" onClick={clearSearch}>
-            {t('prizeDashboard.clear')}
-          </Button>
-        </div>
-      </form>
-
-      <div className="data-table__wrapper">
-        {isLoading && !entriesData ? (
-          <p>{t('prizeDashboard.loading')}</p>
-        ) : entries.length === 0 ? (
-          <p>{appliedSearch ? t('prizeDashboard.noMatches') : t('prizeDashboard.noEntries')}</p>
-        ) : (
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>{t('prizeDashboard.colName')}</th>
-                <th>{t('prizeDashboard.colEmployeeId')}</th>
-                <th>{t('prizeDashboard.colEmail')}</th>
-                <th>{t('prizeDashboard.colPhone')}</th>
-                <th>{t('prizeDashboard.colDate')}</th>
-                {isGated && <th>{t('prizeDashboard.colQuestionnaire')}</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {entries.map((entry) => (
-                <tr key={entry._id}>
-                  <td className="data-table__strong" dir="auto">{entry.name}</td>
-                  <td dir="auto">{entry.employeeId}</td>
-                  <td>{entry.email || '—'}</td>
-                  <td>{entry.phone || '—'}</td>
-                  <td>{new Date(entry.createdAt).toLocaleDateString()}</td>
-                  {isGated && (
-                    <td>
-                      {entry.questionnaireResponseId
-                        ? t('prizeDashboard.answered')
-                        : t('prizeDashboard.notAnswered')}
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-
-      {isGated && draw?.questionnaireId && entries.length > 0 && (
-        <Button
-          variant="secondary"
-          onClick={() => navigate(`/responses/${draw.questionnaireId}`)}
-        >
-          {t('prizeDashboard.viewAnswers')}
-        </Button>
-      )}
-
-      {totalPages > 1 && (
-        <div className="dashboard__pager">
-          <Button disabled={page === 1} onClick={() => setPage((current) => Math.max(1, current - 1))}>
-            {t('formsList.previous')}
-          </Button>
-          <span>{t('formsList.pageInfo', { page, totalPages })}</span>
-          <Button disabled={page >= totalPages} onClick={() => setPage((current) => current + 1)}>
-            {t('formsList.next')}
-          </Button>
-        </div>
-      )}
     </PageShell>
   );
 }

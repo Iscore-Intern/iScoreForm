@@ -31,6 +31,16 @@ export async function find(filter, page, limit) {
 }
 
 /**
+ * Finds an existing response from an employee to a given questionnaire.
+ * @param {string} questionnaireId
+ * @param {string} employeeId
+ * @returns {Promise<object|null>}
+ */
+export async function findByEmployeeId(questionnaireId, employeeId) {
+  return QuestionnaireResponse.findOne({ questionnaireId, employeeId }).lean();
+}
+
+/**
  * Finds a response by ID.
  * @param {string} id
  * @returns {Promise<import('mongoose').Document>}
@@ -46,4 +56,24 @@ export async function findById(id) {
  */
 export async function deleteById(id) {
   return QuestionnaireResponse.findByIdAndDelete(id);
+}
+
+/**
+ * Every response belonging to a questionnaire, used by the retention sweep so
+ * the uploaded files can be removed from disk before the records go.
+ * @param {string} questionnaireId
+ * @returns {Promise<Array>}
+ */
+export async function findAllForQuestionnaire(questionnaireId) {
+  return QuestionnaireResponse.find({ questionnaireId }).lean();
+}
+
+/**
+ * Deletes every response belonging to a questionnaire.
+ * @param {string} questionnaireId
+ * @returns {Promise<number>} How many were removed.
+ */
+export async function deleteAllForQuestionnaire(questionnaireId) {
+  const { deletedCount } = await QuestionnaireResponse.deleteMany({ questionnaireId });
+  return deletedCount || 0;
 }

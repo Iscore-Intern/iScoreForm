@@ -6,7 +6,12 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "nodemon src/server.js",
-    "seed:demo": "node scripts/seed-demo-draw.js"
+    "seed:demo": "node scripts/seed-demo-draw.js",
+    "dedupe:responses": "node scripts/dedupe-responses.js",
+    "normalize:form-types": "node scripts/normalize-form-types.js",
+    "seed:questionnaire": "node scripts/seed-demo-questionnaire.js",
+    "check:shared": "node scripts/check-shared-branching.js",
+    "seed:branching": "node scripts/seed-demo-branching.js"
   },
   "repository": {
     "type": "git",
@@ -24,6 +29,7 @@
     "archiver": "^8.0.0",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
+    "exceljs": "^4.4.0",
     "express": "^5.2.1",
     "express-rate-limit": "^8.6.2",
     "helmet": "^8.3.0",

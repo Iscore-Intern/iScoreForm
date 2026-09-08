@@ -21,17 +21,17 @@ const prizeDrawEntrySchema = new mongoose.Schema(
     },
     employeeId: {
       type: String,
-      required: [true, 'Employee ID is required'],
       maxlength: [60, 'Employee ID cannot exceed 60 characters'],
       trim: true,
+      default: '',
       index: true,
     },
     email: {
       type: String,
-      required: [true, 'Email is required'],
       maxlength: [160, 'Email cannot exceed 160 characters'],
       trim: true,
       lowercase: true,
+      default: '',
     },
     phone: {
       type: String,
@@ -41,7 +41,16 @@ const prizeDrawEntrySchema = new mongoose.Schema(
     },
     consent: {
       type: Boolean,
-      required: [true, 'Consent is required'],
+      default: true,
+    },
+    isManual: {
+      type: Boolean,
+      default: false,
+    },
+    isBlocked: {
+      type: Boolean,
+      default: false,
+      index: true,
     },
     // Set when the draw is questionnaire-gated: the answers submitted alongside
     // this entry, stored in the questionnaire's own responses collection.
@@ -51,6 +60,7 @@ const prizeDrawEntrySchema = new mongoose.Schema(
       default: null,
     },
   },
+
   {
     timestamps: true,
   },

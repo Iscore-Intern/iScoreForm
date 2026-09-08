@@ -18,7 +18,7 @@ import questionnaireResponseRoutes from './modules/questionnaire-response/questi
 import prizeDrawRoutes from './modules/prize-draw/prize-draw.routes.js';
 import prizeDrawEntryRoutes from './modules/prize-draw-entry/prize-draw-entry.routes.js';
 import formsRoutes from './modules/forms/forms.routes.js';
-import surveyRoutes from './modules/survey/survey.routes.js';
+import dashboardRoutes from './modules/dashboard/dashboard.routes.js';
 
 import path from 'path';
 
@@ -29,10 +29,11 @@ app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
 app.use(
   cors({
     origin: process.env.CORS_ORIGIN || '*',
-    methods: ['GET', 'POST', 'PUT', 'DELETE'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
   }),
 );
+
 
 // ── Body parsing ──────────────────────────────────────────────────────────────
 app.use(express.json({ limit: '1mb' }));
@@ -105,7 +106,8 @@ app.get('/api/health', (_req, res) => {
 });
 
 // ── Static Files ──────────────────────────────────────────────────────────────
-app.use('/uploads/banners', express.static(path.join(process.cwd(), 'uploads/banners')));
+app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
+
 
 
 // ── Module routes ─────────────────────────────────────────────────────────────
@@ -114,7 +116,7 @@ app.use('/api/questionnaires/:id/responses', questionnaireResponseRoutes);
 app.use('/api/prize-draws', prizeDrawRoutes);
 app.use('/api/prize-draws/:id/entries', prizeDrawEntryRoutes);
 app.use('/api/forms', formsRoutes);
-app.use('/api/forms', surveyRoutes);
+app.use('/api/forms', dashboardRoutes);
 
 // ── 404 handler ───────────────────────────────────────────────────────────────
 app.use((_req, res) => {

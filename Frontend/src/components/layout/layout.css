@@ -49,9 +49,11 @@
   background: linear-gradient(115deg, #503996 0%, #5c46ab 42%, #42c1c7 100%);
   background-size: 155% 155%;
   color: #fff;
-  padding-block: var(--space-6) calc(var(--space-8) + 46px);
+  padding-block: 48px calc(var(--space-8) + 64px);
+  min-height: 220px;
   animation: hero-drift 22s ease-in-out infinite alternate;
 }
+
 
 /* Mirror the ramp in Arabic so the title always sits on the deep purple end
    rather than the pale teal one, which white text can't hold contrast against. */
