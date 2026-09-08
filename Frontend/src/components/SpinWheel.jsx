@@ -4,8 +4,21 @@ import { startSpinTicks } from '../utils/wheelAudio';
 const FULL_TURNS = 6;
 const SPIN_MS = 6000;
 
-/** Brand-derived segment fills, alternating around the wheel. */
-const FILLS = ['#503996', '#42c1c7', '#5c46ab', '#35a4a9', '#43307d', '#6bd0d5'];
+/**
+ * A segment's colour: hue is spread evenly around the full colour wheel by
+ * that segment's share of the circle, so the wheel reads as a complete
+ * rainbow whether it holds 5 names or 500 — a fixed palette cycled by index
+ * would only ever show a handful of hues on a small wheel. Lightness
+ * alternates a little so neighbouring wedges stay visually distinct even
+ * when there are so many that adjacent hues are only a degree or two apart.
+ * Lightness is capped at 46% (never the paler end of a hue) so the white
+ * labels stay readable against every colour, yellows included.
+ */
+function fillFor(index, count) {
+  const hue = (index / count) * 360;
+  const lightness = index % 2 === 0 ? 38 : 46;
+  return `hsl(${hue}, 78%, ${lightness}%)`;
+}
 
 /** Outer radius, in viewBox units, where a label starts. */
 const LABEL_OUTER = 46;
@@ -207,7 +220,7 @@ export default function SpinWheel({
                         ? 'M 50 2 A 48 48 0 1 1 49.9 2 Z'
                         : `M 50 50 L ${x1} ${y1} A 48 48 0 ${largeArc} 1 ${x2} ${y2} Z`
                     }
-                    fill={isWinner ? '#ffd166' : FILLS[index % FILLS.length]}
+                    fill={isWinner ? '#ffd166' : fillFor(index, count)}
                     stroke="#ffffff"
                     strokeWidth={isWinner ? Math.max(strokeWidth, 0.5) : strokeWidth}
                     className={isWinner ? 'wheel__segment wheel__segment--won' : 'wheel__segment'}
