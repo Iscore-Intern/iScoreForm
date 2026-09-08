@@ -1,23 +1,48 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { startSpinTicks } from '../utils/wheelAudio';
 
 const FULL_TURNS = 6;
 const SPIN_MS = 6000;
 
 /**
- * A segment's colour: hue is spread evenly around the full colour wheel by
- * that segment's share of the circle, so the wheel reads as a complete
- * rainbow whether it holds 5 names or 500 — a fixed palette cycled by index
- * would only ever show a handful of hues on a small wheel. Lightness
- * alternates a little so neighbouring wedges stay visually distinct even
- * when there are so many that adjacent hues are only a degree or two apart.
- * Lightness is capped at 46% (never the paler end of a hue) so the white
- * labels stay readable against every colour, yellows included.
+ * Seven hues spread evenly across the full colour wheel (360/7), at a
+ * lightness dark enough that the white segment labels stay readable against
+ * every one of them, yellow included.
  */
-function fillFor(index, count) {
-  const hue = (index / count) * 360;
-  const lightness = index % 2 === 0 ? 38 : 46;
-  return `hsl(${hue}, 78%, ${lightness}%)`;
+const SPECTRUM = [0, 51, 103, 154, 206, 257, 309].map((hue) => `hsl(${hue}, 80%, 44%)`);
+
+/**
+ * One colour per segment, drawn from SPECTRUM in a shuffled order rather
+ * than a smooth sweep around the wheel — a sequential rainbow reads as calm
+ * and orderly; a scattered one reads as a proper game-show wheel. Re-shuffles
+ * only when the entrant count changes, so colours hold still while the wheel
+ * is idle, spinning, or being watched, and don't reshuffle on every render.
+ * @param {number} count
+ * @returns {Array<string>}
+ */
+function useScatteredFills(count) {
+  return useMemo(() => {
+    const fills = Array.from({ length: count }, (_, index) => SPECTRUM[index % SPECTRUM.length]);
+
+    for (let i = fills.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [fills[i], fills[j]] = [fills[j], fills[i]];
+    }
+
+    // A shuffle can still leave two identical colours side by side once count
+    // exceeds seven — nudge those apart, including where the wheel wraps.
+    for (let i = 1; i < fills.length; i += 1) {
+      if (fills[i] === fills[i - 1]) {
+        const swapWith = (i + 1) % fills.length;
+        if (fills[swapWith] !== fills[i]) [fills[i], fills[swapWith]] = [fills[swapWith], fills[i]];
+      }
+    }
+    if (fills.length > 2 && fills[0] === fills[fills.length - 1] && fills[1] !== fills[fills.length - 1]) {
+      [fills[0], fills[1]] = [fills[1], fills[0]];
+    }
+
+    return fills;
+  }, [count]);
 }
 
 /** Outer radius, in viewBox units, where a label starts. */
@@ -100,6 +125,7 @@ export default function SpinWheel({
   const count = Math.max(safeSegments.length, 1);
   const longestName = safeSegments.reduce((max, segment) => Math.max(max, (segment?.name || '').length), 6);
   const { segmentAngle, fontSize, maxChars, strokeWidth, showLabels } = metrics(count, longestName);
+  const fills = useScatteredFills(count);
 
   useEffect(() => {
     if (spinToken === 0 || winnerIndex === null || winnerIndex === undefined) {
@@ -220,7 +246,7 @@ export default function SpinWheel({
                         ? 'M 50 2 A 48 48 0 1 1 49.9 2 Z'
                         : `M 50 50 L ${x1} ${y1} A 48 48 0 ${largeArc} 1 ${x2} ${y2} Z`
                     }
-                    fill={isWinner ? '#ffd166' : fillFor(index, count)}
+                    fill={isWinner ? '#ffd166' : fills[index]}
                     stroke="#ffffff"
                     strokeWidth={isWinner ? Math.max(strokeWidth, 0.5) : strokeWidth}
                     className={isWinner ? 'wheel__segment wheel__segment--won' : 'wheel__segment'}
