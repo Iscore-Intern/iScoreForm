@@ -72,14 +72,9 @@ export default function PrizeDrawDashboardPage() {
         <Button variant="ghost" onClick={() => navigate('/')}>
           {t('prizeDashboard.back')}
         </Button>
-        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
-          <div className="dashboard__stat">
-            <span className="dashboard__stat-value">{total}</span>
-            <span className="dashboard__stat-label">{t('prizeDashboard.totalEntries')}</span>
-          </div>
-          <Button variant="secondary" onClick={() => navigate(`/prize-draw/${id}/entrants`)}>
-            {t('draw.manageEntrants')}
-          </Button>
+        <div className="dashboard__stat">
+          <span className="dashboard__stat-value">{total}</span>
+          <span className="dashboard__stat-label">{t('prizeDashboard.totalEntries')}</span>
         </div>
       </div>
 
