@@ -3,6 +3,7 @@ import CreatePrizeDrawPage from './pages/CreatePrizeDrawPage';
 import CreateQuestionnairePage from './pages/CreateQuestionnairePage';
 import FormOverviewPage from './pages/FormOverviewPage';
 import PrizeDrawDashboardPage from './pages/PrizeDrawDashboardPage';
+import PrizeDrawEntrantsPage from './pages/PrizeDrawEntrantsPage';
 import ResponsesListPage from './pages/ResponsesListPage';
 import FormsListPage from './pages/FormsListPage';
 import DashboardPage from './pages/DashboardPage';
@@ -16,6 +17,8 @@ export default function App() {
       <Route path="/questionnaire/:id/edit" element={<CreateQuestionnairePage />} />
       <Route path="/prize-draw" element={<CreatePrizeDrawPage />} />
       <Route path="/prize-draw/:id/edit" element={<CreatePrizeDrawPage />} />
+      {/* Add/import names, search, eligibility — separate from the wheel itself. */}
+      <Route path="/prize-draw/:id/entrants" element={<PrizeDrawEntrantsPage />} />
       {/* Where a row in My Forms goes: one screen per form. */}
       <Route path="/form/:formType/:id" element={<FormOverviewPage />} />
       <Route path="/responses/:id" element={<ResponsesListPage />} />

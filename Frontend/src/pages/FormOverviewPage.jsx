@@ -75,7 +75,7 @@ export default function FormOverviewPage() {
   const canEdit = !isDeleted && !isClosed;
 
   const openReplies = () => {
-    if (isDraw) navigate(`/prize-dashboard/${id}`);
+    if (isDraw) navigate(`/prize-draw/${id}/entrants`);
     else navigate(`/responses/${id}`);
   };
 
@@ -150,7 +150,11 @@ export default function FormOverviewPage() {
 
       <div className="form-actions" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
         <Button onClick={openReplies}>{repliesLabel}</Button>
-        {!isDraw && (
+        {isDraw ? (
+          <Button variant="secondary" onClick={() => navigate(`/prize-dashboard/${id}`)}>
+            {t('formsList.openDraw')}
+          </Button>
+        ) : (
           <Button variant="secondary" onClick={() => navigate(`/dashboard/${id}`)}>
             {t('dashboard.openButton')}
           </Button>

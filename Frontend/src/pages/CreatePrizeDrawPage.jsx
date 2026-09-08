@@ -178,7 +178,7 @@ export default function CreatePrizeDrawPage() {
             ) : (
               <Button onClick={reset}>{t('common.createAnother')}</Button>
             )}
-            <Button variant="secondary" onClick={() => navigate(`/prize-dashboard/${saved._id}`)}>
+            <Button variant="secondary" onClick={() => navigate(`/prize-draw/${saved._id}/entrants`)}>
               {t('formsList.viewEntries')}
             </Button>
           </div>
